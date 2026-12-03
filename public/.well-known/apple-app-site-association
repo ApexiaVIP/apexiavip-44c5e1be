@@ -9,6 +9,31 @@
             "exclude": true,
             "comment": "The download page has to open on the web, or it cannot send anyone to the store"
           },
+          {
+            "/": "/",
+            "exclude": true,
+            "comment": "The website link in every email signature points here, and it has to open the website"
+          },
+          {
+            "/": "/contacts/*",
+            "exclude": true,
+            "comment": "Save Contact has to open the contact card, not the app"
+          },
+          {
+            "/": "/vcards/*",
+            "exclude": true,
+            "comment": "Downloads a contact file, which the app cannot do"
+          },
+          {
+            "/": "*.vcf",
+            "exclude": true,
+            "comment": "The same, for the cards served from the top level"
+          },
+          {
+            "/": "/setup/*",
+            "exclude": true,
+            "comment": "The signature install page is a web page, with Copy buttons the app has no use for"
+          },
           { "/": "/*" }
         ]
       }
