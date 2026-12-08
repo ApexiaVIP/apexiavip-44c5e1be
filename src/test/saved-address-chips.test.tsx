@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import SavedAddressChips from "@/components/SavedAddressChips";
 
-const address = (label: string, is_home = false) => ({
+const address = (label: string, is_home = false, is_work = false) => ({
   id: label,
   label,
   line1: "1 Water Street",
@@ -11,6 +11,7 @@ const address = (label: string, is_home = false) => ({
   postcode: "M3 4JQ",
   country: "United Kingdom",
   is_home,
+  is_work,
 });
 
 describe("offering saved addresses on the booking form", () => {
@@ -38,5 +39,16 @@ describe("offering saved addresses on the booking form", () => {
       "title",
       "1 Water Street, Manchester, M3 4JQ",
     );
+  });
+});
+
+describe("a work address on the booking form", () => {
+  it("is offered the same way home is", () => {
+    const onPick = vi.fn();
+    render(
+      <SavedAddressChips addresses={[address("The academy", false, true)]} onPick={onPick} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /the academy/i }));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ is_work: true }));
   });
 });

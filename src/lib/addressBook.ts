@@ -11,10 +11,17 @@ export interface SavedAddress {
   postcode: string;
   country: string;
   is_home: boolean;
+  is_work: boolean;
 }
 
 /** The address fields a booking asks for, without the label */
-export type AddressFields = Omit<SavedAddress, "id" | "label" | "is_home">;
+export type AddressFields = Omit<SavedAddress, "id" | "label" | "is_home" | "is_work">;
+
+/** Which of a member's fixed places this is, if it is one of them */
+export type AddressKind = "home" | "work" | "other";
+
+export const kindOf = (a: Pick<SavedAddress, "is_home" | "is_work">): AddressKind =>
+  a.is_home ? "home" : a.is_work ? "work" : "other";
 
 export const blankAddress = (): AddressFields => ({
   line1: "",
@@ -29,14 +36,19 @@ export const addressLine = (a: Pick<SavedAddress, "line1" | "line2" | "town" | "
   [a.line1, a.line2, a.town, a.postcode].map((p) => (p ?? "").trim()).filter(Boolean).join(", ");
 
 /**
- * Home first, then alphabetical.
+ * Home, then work, then alphabetical.
  *
- * Home is where most journeys start, so it is worth a fixed place in the list
- * rather than wherever its name happens to fall.
+ * Between them home and work are both ends of most journeys made, so they are
+ * worth a fixed place in the list rather than wherever their names happen to
+ * fall. Everything else is in name order, which is at least predictable.
  */
-export const sortAddresses = <T extends { label: string; is_home: boolean }>(rows: T[]): T[] =>
+const rank = (a: { is_home: boolean; is_work?: boolean }) => (a.is_home ? 0 : a.is_work ? 1 : 2);
+
+export const sortAddresses = <T extends { label: string; is_home: boolean; is_work?: boolean }>(
+  rows: T[],
+): T[] =>
   rows.slice().sort((a, b) => {
-    if (a.is_home !== b.is_home) return a.is_home ? -1 : 1;
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
     return a.label.localeCompare(b.label);
   });
 
@@ -63,7 +75,7 @@ export const fromPlace = (s: PlaceSuggestion): AddressFields => ({
   country: s.country || "United Kingdom",
 });
 
-const FIELDS = "id, label, line1, line2, town, postcode, country, is_home";
+
 
 /*
  * An empty book rather than an error, for the minutes between the app
@@ -75,42 +87,77 @@ const FIELDS = "id, label, line1, line2, town, postcode, country, is_home";
  */
 export const isMissingTable = (error: { code?: string } | null) => error?.code === "42P01";
 
+/*
+ * Postgres answers 42703 for a column that is not there.
+ *
+ * This project's migrations are applied by hand, so the application can reach
+ * the members before the column it wants does. Rather than every member's
+ * address book failing in that window, the work address is simply not there
+ * yet: nothing is marked as work, and the moment the column exists it starts
+ * working with no further deploy.
+ */
+export const isMissingColumn = (error: { code?: string } | null) => error?.code === "42703";
+
+let workColumnMissing = false;
+
+/*
+ * Every column rather than a named list, so that a column this code knows
+ * about but the database has not been given yet cannot fail the read. It is a
+ * member's own handful of rows, so there is nothing to save by being choosy.
+ */
 export const listAddresses = async (memberId: string): Promise<SavedAddress[]> => {
   const { data, error } = await supabase
     .from("saved_addresses")
-    .select(FIELDS)
+    .select("*")
     .eq("member_id", memberId);
   if (error) {
     if (isMissingTable(error)) return [];
     throw error;
   }
-  return sortAddresses((data ?? []) as SavedAddress[]);
+  const rows = data ?? [];
+  // What came back says whether this database has a work address at all
+  if (rows.length > 0) workColumnMissing = rows[0].is_work === undefined;
+  return sortAddresses(
+    rows.map((r) => ({
+      id: r.id,
+      label: r.label,
+      line1: r.line1,
+      line2: r.line2,
+      town: r.town,
+      postcode: r.postcode,
+      country: r.country,
+      is_home: r.is_home,
+      is_work: r.is_work ?? false,
+    })),
+  );
 };
 
 /*
- * Only one address can be the home one, which the database enforces, so the
- * old home is stood down before the new one is written. Doing it the other
- * way round would be refused.
+ * Only one address can be home, and only one can be work, which the database
+ * enforces, so the old one is stood down before the new one is written. Doing
+ * it the other way round would be refused.
  */
-const standDownHome = async (memberId: string, exceptId?: string) => {
+const standDown = async (memberId: string, column: "is_home" | "is_work", exceptId?: string) => {
   let q = supabase
     .from("saved_addresses")
-    .update({ is_home: false })
+    .update({ [column]: false })
     .eq("member_id", memberId)
-    .eq("is_home", true);
+    .eq(column, true);
   if (exceptId) q = q.neq("id", exceptId);
   const { error } = await q;
-  if (error) throw error;
+  if (error && !isMissingColumn(error)) throw error;
 };
 
 export interface AddressInput extends AddressFields {
   id?: string;
   label: string;
   is_home: boolean;
+  is_work: boolean;
 }
 
 export const saveAddress = async (memberId: string, input: AddressInput) => {
-  if (input.is_home) await standDownHome(memberId, input.id);
+  if (input.is_home) await standDown(memberId, "is_home", input.id);
+  if (input.is_work && !workColumnMissing) await standDown(memberId, "is_work", input.id);
 
   const row = {
     member_id: memberId,
@@ -121,19 +168,25 @@ export const saveAddress = async (memberId: string, input: AddressInput) => {
     postcode: input.postcode.trim().toUpperCase(),
     country: input.country.trim() || "United Kingdom",
     is_home: input.is_home,
+    is_work: input.is_work,
   };
 
-  if (input.id) {
-    const { error } = await supabase
-      .from("saved_addresses")
-      .update({ ...row, updated_at: new Date().toISOString() })
-      .eq("id", input.id)
-      .eq("member_id", memberId);
-    if (error) throw error;
-    return;
-  }
+  type Row = typeof row & { is_work?: boolean };
+  const write = (r: Row | Omit<Row, "is_work">) =>
+    input.id
+      ? supabase
+          .from("saved_addresses")
+          .update({ ...r, updated_at: new Date().toISOString() })
+          .eq("id", input.id)
+          .eq("member_id", memberId)
+      : supabase.from("saved_addresses").insert(r);
 
-  const { error } = await supabase.from("saved_addresses").insert(row);
+  const { is_work, ...withoutWork } = row;
+  let { error } = await write(workColumnMissing ? withoutWork : row);
+  if (error && isMissingColumn(error)) {
+    workColumnMissing = true;
+    ({ error } = await write(withoutWork));
+  }
   if (error) throw error;
 };
 

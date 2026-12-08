@@ -1,4 +1,4 @@
-import { Home, MapPin } from "lucide-react";
+import { Briefcase, Home, MapPin } from "lucide-react";
 import { addressLine, type SavedAddress } from "@/lib/addressBook";
 
 interface SavedAddressChipsProps {
@@ -8,6 +8,9 @@ interface SavedAddressChipsProps {
 
 /**
  * The member's saved addresses, offered above an address search.
+ *
+ * Home and work come first, which the sort takes care of, so the two ends of
+ * most journeys are the two nearest the thumb.
  *
  * Tapping one fills the fields below, which leaves them visible and editable:
  * a flat number or a gate code often differs from the address on file, and a
@@ -29,6 +32,8 @@ const SavedAddressChips = ({ addresses, onPick }: SavedAddressChipsProps) => {
         >
           {a.is_home ? (
             <Home className="w-3 h-3 text-champagne" />
+          ) : a.is_work ? (
+            <Briefcase className="w-3 h-3 text-champagne" />
           ) : (
             <MapPin className="w-3 h-3 text-champagne" />
           )}

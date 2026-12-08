@@ -1,24 +1,29 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Home, Loader2, MapPin, Plus } from "lucide-react";
+import { Briefcase, Home, Loader2, MapPin, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import LocationSearch from "@/components/LocationSearch";
+import PlacesWeUse from "@/components/PlacesWeUse";
+import { searchPlaces } from "@/lib/mfa";
+import type { NamedPlace } from "@/lib/namedPlaces";
 import {
   addressLine,
   addressUsable,
   blankAddress,
   fromPlace,
+  kindOf,
   labelTaken,
   listAddresses,
   removeAddress,
   saveAddress,
   type AddressFields,
+  type AddressKind,
   type SavedAddress,
 } from "@/lib/addressBook";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
   DialogContent,
@@ -56,7 +61,9 @@ const AddressBook = () => {
   const [editing, setEditing] = useState<SavedAddress | null>(null);
   const [label, setLabel] = useState("");
   const [fields, setFields] = useState<AddressFields>(blankAddress());
-  const [isHome, setIsHome] = useState(false);
+  const [kind, setKind] = useState<AddressKind>("other");
+  const [looking, setLooking] = useState(false);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
 
   const { data: addresses, isLoading, error } = useQuery({
     queryKey: ["my-addresses", user?.id],
@@ -67,18 +74,52 @@ const AddressBook = () => {
   const book = addresses ?? [];
   const set = (part: Partial<AddressFields>) => setFields((f) => ({ ...f, ...part }));
 
-  const start = (a?: SavedAddress, seed?: { label: string; fields: AddressFields; home: boolean }) => {
+  const start = (
+    a?: SavedAddress,
+    seed?: { label: string; fields: AddressFields; kind: AddressKind },
+  ) => {
     setEditing(a ?? null);
     setLabel(a?.label ?? seed?.label ?? "");
     setFields(a ? { line1: a.line1, line2: a.line2, town: a.town, postcode: a.postcode, country: a.country } : seed?.fields ?? blankAddress());
     // The first address somebody saves is almost always their home one
-    setIsHome(a ? a.is_home : seed?.home ?? book.length === 0);
+    setKind(a ? kindOf(a) : seed?.kind ?? (book.length === 0 ? "home" : "other"));
+    setLookupNote(null);
     setOpen(true);
+  };
+
+  /*
+   * A place picked by name is looked up rather than held as an address here.
+   * The fields stay visible afterwards because a terminal or a gate is the
+   * sort of thing that moves, and the member is the one who would know.
+   */
+  const pickPlace = async (place: NamedPlace) => {
+    setLooking(true);
+    setLookupNote(null);
+    try {
+      const [best] = await searchPlaces(place.query);
+      if (!best) {
+        setLookupNote(`We could not find ${place.name}. Search for it below.`);
+        return;
+      }
+      set(fromPlace(best));
+      if (!label.trim()) setLabel(place.name);
+      setLookupNote(`${place.name}, as we have it. Check it before you save.`);
+    } catch {
+      setLookupNote("That did not come back. Search for it below.");
+    } finally {
+      setLooking(false);
+    }
   };
 
   const save = useMutation({
     mutationFn: () =>
-      saveAddress(user!.id, { id: editing?.id, label, is_home: isHome, ...fields }),
+      saveAddress(user!.id, {
+        id: editing?.id,
+        label,
+        is_home: kind === "home",
+        is_work: kind === "work",
+        ...fields,
+      }),
     onSuccess: () => {
       toast({
         title: editing ? "Address updated" : "Address saved",
@@ -153,7 +194,7 @@ const AddressBook = () => {
             <Button
               variant="outline"
               onClick={() =>
-                start(undefined, { label: "Home", fields: profileAddress!, home: true })
+                start(undefined, { label: "Home", fields: profileAddress!, kind: "home" })
               }
               className="tracking-[0.15em] uppercase"
             >
@@ -172,6 +213,8 @@ const AddressBook = () => {
               <div className="flex items-start gap-3 min-w-0 text-left">
                 {a.is_home ? (
                   <Home className="w-4 h-4 text-champagne flex-none mt-1" />
+                ) : a.is_work ? (
+                  <Briefcase className="w-4 h-4 text-champagne flex-none mt-1" />
                 ) : (
                   <MapPin className="w-4 h-4 text-champagne flex-none mt-1" />
                 )}
@@ -179,6 +222,7 @@ const AddressBook = () => {
                   <div className="text-foreground text-sm flex items-center gap-2">
                     {a.label}
                     {a.is_home && <Badge variant="secondary">Home</Badge>}
+                    {a.is_work && <Badge variant="secondary">Work</Badge>}
                   </div>
                   <p className="text-smoke text-xs mt-0.5">{addressLine(a)}</p>
                 </div>
@@ -232,8 +276,8 @@ const AddressBook = () => {
               {editing ? "Edit Address" : "Add an Address"}
             </DialogTitle>
             <DialogDescription>
-              Give it a name you will recognise on the booking form, such as Home, The office, or
-              the airport you fly from.
+              Give it a name you will recognise on the booking form, such as Home, the training
+              ground, or the airport you fly from.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -260,7 +304,21 @@ const AddressBook = () => {
             </div>
 
             <div>
-              <label className={fieldLabel}>Search</label>
+              <label className={fieldLabel}>Somewhere we go often</label>
+              <PlacesWeUse onPick={pickPlace} disabled={looking} />
+              {looking && (
+                <p className="text-smoke text-xs mt-2 text-left flex items-center gap-2">
+                  <Loader2 className="w-3 h-3 animate-spin text-champagne" />
+                  Looking it up
+                </p>
+              )}
+              {!looking && lookupNote && (
+                <p className="text-smoke text-xs mt-2 text-left">{lookupNote}</p>
+              )}
+            </div>
+
+            <div>
+              <label className={fieldLabel}>Or search for it</label>
               <LocationSearch
                 placeholder="Search a place, airport or postcode"
                 onSelect={(s) => set(fromPlace(s))}
@@ -302,12 +360,34 @@ const AddressBook = () => {
               </div>
             </div>
 
-            <label className="flex items-center gap-3 text-left">
-              <Checkbox checked={isHome} onCheckedChange={(v) => setIsHome(v === true)} />
-              <span className="text-smoke text-xs tracking-[0.15em] uppercase">
-                This is my home address
-              </span>
-            </label>
+            <div className="text-left">
+              <label className={fieldLabel}>What this place is</label>
+              <RadioGroup
+                value={kind}
+                onValueChange={(v) => setKind(v as AddressKind)}
+                className="gap-2"
+              >
+                {[
+                  { value: "home", label: "My home address" },
+                  { value: "work", label: "My work address" },
+                  { value: "other", label: "Somewhere else" },
+                ].map((o) => (
+                  <label
+                    key={o.value}
+                    htmlFor={`kind-${o.value}`}
+                    className="flex items-center gap-3"
+                  >
+                    <RadioGroupItem value={o.value} id={`kind-${o.value}`} />
+                    <span className="text-smoke text-xs tracking-[0.15em] uppercase">
+                      {o.label}
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
+              <p className="text-smoke/60 text-xs mt-2">
+                Home and work are offered first when you book. Only one of each.
+              </p>
+            </div>
 
             <Button
               type="submit"

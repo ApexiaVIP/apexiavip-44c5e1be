@@ -4,16 +4,32 @@ import {
   addressUsable,
   blankAddress,
   fromPlace,
+  kindOf,
   labelTaken,
   sortAddresses,
 } from "@/lib/addressBook";
 
 const at = (label: string, is_home = false, id = label) => ({ id, label, is_home });
+const work = (label: string) => ({ id: label, label, is_home: false, is_work: true });
 
 describe("the order addresses are offered in", () => {
   it("puts home first however it is named", () => {
     const rows = sortAddresses([at("Zoo"), at("The flat", true), at("Airport")]);
     expect(rows.map((r) => r.label)).toEqual(["The flat", "Airport", "Zoo"]);
+  });
+
+  /*
+   * Both ends of the journey most often made. A training ground beginning with
+   * C would otherwise sit below the airport.
+   */
+  it("puts work second, above everywhere else", () => {
+    const rows = sortAddresses([at("Airport"), work("The academy"), at("The flat", true)]);
+    expect(rows.map((r) => r.label)).toEqual(["The flat", "The academy", "Airport"]);
+  });
+
+  it("still sorts a book saved before work addresses existed", () => {
+    const rows = sortAddresses([at("Zoo"), at("Home", true)]);
+    expect(rows.map((r) => r.label)).toEqual(["Home", "Zoo"]);
   });
 
   it("leaves the list it was given alone", () => {
@@ -67,5 +83,21 @@ describe("taking an address from a search result", () => {
   it("falls back to the United Kingdom when the search gives no country", () => {
     const place = { label: "x", line1: "1 Water Street", line2: "", town: "Manchester", postcode: "M3 4JQ", country: "" };
     expect(fromPlace(place).country).toBe("United Kingdom");
+  });
+});
+
+describe("which fixed place an address is", () => {
+  it("names home, work, or neither", () => {
+    expect(kindOf({ is_home: true, is_work: false })).toBe("home");
+    expect(kindOf({ is_home: false, is_work: true })).toBe("work");
+    expect(kindOf({ is_home: false, is_work: false })).toBe("other");
+  });
+
+  /*
+   * The database refuses both at once. If one ever arrived anyway, home is
+   * the safer thing to call it: it is the one the member set first.
+   */
+  it("calls it home if a row somehow claims both", () => {
+    expect(kindOf({ is_home: true, is_work: true })).toBe("home");
   });
 });
