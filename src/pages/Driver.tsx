@@ -25,6 +25,7 @@ import {
   Navigation,
   Flag,
   Sun,
+  IdCard,
 } from "lucide-react";
 import Header from "@/components/Header";
 import { useAuth } from "@/hooks/useAuth";
@@ -36,6 +37,7 @@ import { toast } from "@/hooks/use-toast";
 import { isInstalledApp } from "@/lib/appLinks";
 import { currentPlace, followPosition, keepScreenAwake } from "@/lib/whereAmI";
 import DriveScreen from "@/components/DriveScreen";
+import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
 import { splitJobs } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
@@ -45,6 +47,16 @@ import MonthHours from "@/components/MonthHours";
 import type { PlaceSuggestion } from "@/lib/mfa";
 
 type Step = "en_route" | "arrived" | "pob" | "waiting" | "clear";
+
+/**
+ * Whether a board is still any use.
+ *
+ * Until somebody is in the car it is the thing being looked for across the
+ * hall. Once they are aboard, or the job is done, it is clutter on the only
+ * screen the chauffeur has.
+ */
+const wantsBoard = (status: string | null | undefined) =>
+  status !== "pob" && status !== "clear";
 
 /** Matches the window the server allows; after this the office has the job. */
 const UNDO_CLEAR_MINUTES = 30;
@@ -385,6 +397,8 @@ const Driver = () => {
   );
   /** Which job's destination box is open, on an hourly hire. */
   const [naming, setNaming] = useState<string | null>(null);
+  /** The passenger whose board is being held up, if one is */
+  const [board, setBoard] = useState<string | null>(null);
   /**
    * How long the drive has left, as our own navigation sees it.
    *
@@ -949,6 +963,17 @@ const Driver = () => {
           onDrive={(what) => startDrive(job, what)}
         />
 
+        {wantsBoard(job.driver_status) && (
+          <button
+            type="button"
+            onClick={() => setBoard(job.name || "")}
+            className="w-full flex items-center justify-center gap-2 border border-border hover:border-champagne-muted py-2.5 text-[11px] tracking-[0.2em] uppercase text-smoke hover:text-champagne transition-colors"
+          >
+            <IdCard className="w-4 h-4" />
+            Nameboard
+          </button>
+        )}
+
         {(job.notes || (job.children?.length ?? 0) > 0) && (
           <div className="border border-champagne-muted bg-champagne/5 px-3 py-2 text-xs text-smoke space-y-1">
             {(job.children?.length ?? 0) > 0 && (
@@ -970,6 +995,7 @@ const Driver = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      {board !== null && <Nameboard name={board} onClose={() => setBoard(null)} />}
       {driving && driveFor && (
         <DriveScreen
           reference={driving.reference}
