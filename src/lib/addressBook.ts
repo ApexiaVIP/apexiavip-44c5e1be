@@ -63,6 +63,27 @@ export const labelTaken = (
   return rows.some((r) => r.id !== exceptId && r.label.trim().toLowerCase() === want);
 };
 
+/**
+ * Whether two addresses are the same door.
+ *
+ * The street and the postcode decide it. What a member adds afterwards, a flat
+ * number or a gate code on the second line, is a note for the chauffeur rather
+ * than a different address, and should not make the booking form forget which
+ * saved address it is looking at.
+ */
+export const sameDoor = (
+  a: { line1: string; postcode: string },
+  b: { line1: string; postcode: string },
+) => {
+  const street = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
+  const code = (v: string) => v.replace(/\s+/g, "").toLowerCase();
+  return (
+    street(a.line1) !== "" &&
+    street(a.line1) === street(b.line1) &&
+    code(a.postcode) === code(b.postcode)
+  );
+};
+
 /** An address is only worth saving if a car could be sent to it */
 export const addressUsable = (a: AddressFields) =>
   !!a.line1.trim() && !!(a.town.trim() || a.postcode.trim());

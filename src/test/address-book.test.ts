@@ -6,6 +6,7 @@ import {
   fromPlace,
   kindOf,
   labelTaken,
+  sameDoor,
   sortAddresses,
 } from "@/lib/addressBook";
 
@@ -99,5 +100,26 @@ describe("which fixed place an address is", () => {
    */
   it("calls it home if a row somehow claims both", () => {
     expect(kindOf({ is_home: true, is_work: true })).toBe("home");
+  });
+});
+
+describe("telling whether two addresses are the same door", () => {
+  const home = { line1: "1 Water Street", postcode: "M3 4JQ" };
+
+  it("ignores spacing and case in both", () => {
+    expect(sameDoor(home, { line1: " 1  water STREET ", postcode: "m34jq" })).toBe(true);
+  });
+
+  it("says no to a different street at the same postcode", () => {
+    expect(sameDoor(home, { line1: "2 Water Street", postcode: "M3 4JQ" })).toBe(false);
+  });
+
+  it("says no to the same street at a different postcode", () => {
+    expect(sameDoor(home, { line1: "1 Water Street", postcode: "M1 1AA" })).toBe(false);
+  });
+
+  /* An empty form is not every address at once. */
+  it("never matches on nothing", () => {
+    expect(sameDoor({ line1: "", postcode: "" }, { line1: "", postcode: "" })).toBe(false);
   });
 });

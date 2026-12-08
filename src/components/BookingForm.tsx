@@ -444,6 +444,12 @@ const BookingForm = () => {
   const applyPlace = (prefix: AddressPath) => (s: PlaceSuggestion) => fill(prefix, s);
   const applySaved = (prefix: AddressPath) => (a: SavedAddress) => fill(prefix, a);
 
+  /** What the form holds for one address, so a saved one taken can be shown as taken */
+  const addressNow = (prefix: AddressPath) => ({
+    line1: form.watch(`${prefix}.line1` as "pickupAddress.line1") ?? "",
+    postcode: form.watch(`${prefix}.postcode` as "pickupAddress.postcode") ?? "",
+  });
+
   const onSubmit = async (data: BookingFormValues) => {
     setIsSubmitting(true);
     try {
@@ -1015,7 +1021,11 @@ const BookingForm = () => {
           <h3 className="text-smoke text-xs tracking-[0.2em] uppercase font-light">
             {journeyType === "client_car" ? "Where the car is" : "Pickup Location"}
           </h3>
-          <SavedAddressChips addresses={saved} onPick={applySaved("pickupAddress")} />
+          <SavedAddressChips
+            addresses={saved}
+            onPick={applySaved("pickupAddress")}
+            current={addressNow("pickupAddress")}
+          />
           <LocationSearch
             placeholder="Search pickup: place, airport, restaurant or postcode"
             onSelect={applyPlace("pickupAddress")}
@@ -1074,7 +1084,11 @@ const BookingForm = () => {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <SavedAddressChips addresses={saved} onPick={applySaved(`viaStops.${i}`)} />
+                <SavedAddressChips
+                  addresses={saved}
+                  onPick={applySaved(`viaStops.${i}`)}
+                  current={addressNow(`viaStops.${i}`)}
+                />
                 <LocationSearch
                   placeholder="Search stop: place, restaurant or postcode"
                   onSelect={applyPlace(`viaStops.${i}`)}
@@ -1121,7 +1135,11 @@ const BookingForm = () => {
           <h3 className="text-smoke text-xs tracking-[0.2em] uppercase font-light">
             {journeyType === "client_car" ? "Where it needs to go" : "Dropoff Location"}
           </h3>
-          <SavedAddressChips addresses={saved} onPick={applySaved("dropoffAddress")} />
+          <SavedAddressChips
+            addresses={saved}
+            onPick={applySaved("dropoffAddress")}
+            current={addressNow("dropoffAddress")}
+          />
           <LocationSearch
             placeholder="Search dropoff: place, airport, restaurant or postcode"
             onSelect={applyPlace("dropoffAddress")}
