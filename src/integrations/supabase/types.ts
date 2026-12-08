@@ -26,6 +26,7 @@ export type Database = {
           place: string
           recorded_at: string
         }
+        ComputedFields: never
         Insert: {
           booking_reference: string
           driver_id: string
@@ -101,6 +102,7 @@ export type Database = {
           vehicle_registration: string | null
           via: Json | null
         }
+        ComputedFields: never
         Insert: {
           as_directed_hours?: number | null
           assigned_booking_id?: number | null
@@ -229,6 +231,7 @@ export type Database = {
           vehicle: string | null
           via: Json | null
         }
+        ComputedFields: never
         Insert: {
           as_directed_hours?: number | null
           assigned_booking_id?: number | null
@@ -291,6 +294,7 @@ export type Database = {
           label: string
           passenger_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address: string
           corporate: string
@@ -335,6 +339,7 @@ export type Database = {
           phone: string
           sort: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           corporate: string
@@ -376,6 +381,7 @@ export type Database = {
           started_at: string
           up_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           driver_id: string
@@ -405,6 +411,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -437,6 +444,7 @@ export type Database = {
           transactional_email_ttl_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_email_ttl_minutes?: number
           batch_size?: number
@@ -465,6 +473,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -491,6 +500,7 @@ export type Database = {
           new_value: string
           old_value: string
         }
+        ComputedFields: never
         Insert: {
           corporate: string
           detected_at?: string
@@ -537,6 +547,7 @@ export type Database = {
           season: string
           venue: string
         }
+        ComputedFields: never
         Insert: {
           away_team: string
           club: string
@@ -579,6 +590,7 @@ export type Database = {
           job: string
           last_success_at: string
         }
+        ComputedFields: never
         Insert: {
           detail?: Json | null
           job: string
@@ -610,6 +622,7 @@ export type Database = {
           status: string
           town: string
         }
+        ComputedFields: never
         Insert: {
           address_line1?: string
           address_line2?: string
@@ -657,6 +670,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash: string
@@ -682,6 +696,7 @@ export type Database = {
           user_id: string
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           session_id: string
@@ -722,6 +737,7 @@ export type Database = {
           status: string
           town: string
         }
+        ComputedFields: never
         Insert: {
           address_line1?: string
           address_line2?: string
@@ -789,6 +805,7 @@ export type Database = {
           id: string
           ip_address: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           endpoint: string
@@ -817,6 +834,7 @@ export type Database = {
           town: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           country?: string
           created_at?: string
@@ -861,6 +879,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -883,6 +902,7 @@ export type Database = {
           kind: string
           sent_at: string
         }
+        ComputedFields: never
         Insert: {
           day: string
           kind: string
@@ -902,6 +922,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -929,7 +950,10 @@ export type Database = {
         Args: { _grp: string; _user_id: string }
         Returns: boolean
       }
-      email_queue_dispatch: { Args: never; Returns: undefined }
+      email_queue_dispatch: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       enqueue_email: {
         Args: { payload: Json; queue_name: string }
         Returns: number
