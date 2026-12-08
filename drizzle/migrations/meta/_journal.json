@@ -99,6 +99,13 @@
       "when": 1795609849884,
       "tag": "0013_avatars_not_world_readable",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796758826023,
+      "tag": "0014_saved_addresses_is_work",
+      "breakpoints": true
     }
   ]
 }

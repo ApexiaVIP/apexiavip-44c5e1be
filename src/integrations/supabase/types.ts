@@ -826,6 +826,7 @@ export type Database = {
           created_at: string
           id: string
           is_home: boolean
+          is_work: boolean
           label: string
           line1: string
           line2: string
@@ -840,6 +841,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_home?: boolean
+          is_work?: boolean
           label: string
           line1?: string
           line2?: string
@@ -853,6 +855,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_home?: boolean
+          is_work?: boolean
           label?: string
           line1?: string
           line2?: string
