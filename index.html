@@ -5,6 +5,28 @@
     <link rel="icon" href="/favicon.png?v=3" type="image/png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0a08" />
+    <script>
+      // Before anything renders, or a member who chose white sees the black
+      // flash past on every launch. Black if they have never chosen
+      try {
+        var t = localStorage.getItem("apexia-theme");
+        var p = location.pathname;
+        var app =
+          (window.Capacitor && window.Capacitor.isNativePlatform &&
+            window.Capacitor.isNativePlatform()) ||
+          (window.matchMedia &&
+            window.matchMedia("(display-mode: standalone)").matches) ||
+          ["/bookings", "/book", "/profile", "/admin", "/driver"].some(function (a) {
+            return p === a || p.indexOf(a + "/") === 0;
+          });
+        if (app && t === "light") {
+          document.documentElement.dataset.theme = "light";
+          document
+            .querySelector('meta[name="theme-color"]')
+            .setAttribute("content", "#f6f4f0");
+        }
+      } catch (e) {}
+    </script>
     <link rel="canonical" href="https://www.apexiavip.com/" />
     <title>Apexia VIP | Executive Transport</title>
     <meta name="description" content="Discreet executive transport for distinguished clientele. UK, Dubai, Monaco, Marbella, Miami, NYC." />

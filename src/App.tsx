@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { AuthProvider } from "@/hooks/useAuth";
 import { initialAuthType, initialAuthError } from "@/lib/authHash";
@@ -21,6 +21,7 @@ import AppSidebar from "@/components/AppSidebar";
 import NativeTabBar from "@/components/NativeTabBar";
 import Book from "./pages/Book";
 import { isInstalledApp } from "@/lib/appLinks";
+import { applyTheme, themeFor } from "@/lib/appTheme";
 import { useAuth } from "@/hooks/useAuth";
 // Aliased to a stub in native builds: the partner desk is desktop only
 import McfcPortal from "@/pages/McfcPortal";
@@ -49,6 +50,20 @@ const AuthLinkRedirect = () => {
   return null;
 };
 
+/**
+ * Paints each screen the right way round.
+ *
+ * On a route change rather than once at startup, because the brochure and the
+ * app live at the same address and a member can walk from one to the other.
+ */
+const ThemeByRoute = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    applyTheme(themeFor(pathname, isInstalledApp()));
+  }, [pathname]);
+  return null;
+};
+
 // The store apps open on the member's bookings, or on sign-in, never on the
 // marketing site
 const NativeHome = () => {
@@ -68,6 +83,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <AuthLinkRedirect />
+          <ThemeByRoute />
           <AppSidebar />
           <NativeTabBar />
           <Routes>

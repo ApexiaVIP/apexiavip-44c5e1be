@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Camera, Loader2, UserPlus } from "lucide-react";
 import MemberLayout from "@/components/MemberLayout";
 import AddressBook from "@/components/AddressBook";
+import { ThemeChoice } from "@/components/ThemeChoice";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { invokeMemberFamily } from "@/lib/mfa";
@@ -482,6 +483,10 @@ const Profile = () => {
         {/* Saved addresses, for everybody on the membership rather than only
             the primary member: a family member books their own journeys */}
         <AddressBook />
+
+        <div className="mt-16 pt-12 border-t border-border">
+          <ThemeChoice />
+        </div>
       </div>
     </MemberLayout>
   );
