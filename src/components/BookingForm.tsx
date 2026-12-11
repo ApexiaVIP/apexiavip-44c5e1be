@@ -39,17 +39,11 @@ import { listAddresses, type SavedAddress } from "@/lib/addressBook";
 import LocationSearch from "@/components/LocationSearch";
 import type { PlaceSuggestion } from "@/lib/mfa";
 
-import rangeRover from "@/assets/vehicle-range-rover.jpg";
-import sClass from "@/assets/vehicle-s-class.jpg";
-import vClass from "@/assets/vehicle-v-class.jpg";
-import jetClass from "@/assets/vehicle-jet-class.jpg";
+import { vehicles as fleet } from "@/data/vehicles";
 
-const vehicles = [
-  { name: "Range Rover", image: rangeRover },
-  { name: "S-Class", image: sClass },
-  { name: "Viano", image: vClass },
-  { name: "JetClass", image: jetClass },
-];
+// The cars a member can pick come straight from the fleet, so a new car
+// cannot be live on the brochure and missing from the booking form.
+const vehicles = fleet.map((v) => ({ name: v.name, image: v.image }));
 
 const addressSchema = z.object({
   line1: z.string().trim().min(1, "Address line 1 is required").max(200),

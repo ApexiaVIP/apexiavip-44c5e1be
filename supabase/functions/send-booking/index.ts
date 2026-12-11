@@ -36,6 +36,7 @@ const vehicleToBookingClass: Record<string, string> = {
   "S-Class": "Executive",
   "Viano": "VIP",
   "JetClass": "VIP",
+  "JetClass Senzati": "VIP",
 };
 
 const dispatchMonthNames = [
@@ -321,7 +322,7 @@ serve(async (req) => {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const allowedVehicles = ["Range Rover", "S-Class", "Viano", "JetClass"];
+    const allowedVehicles = ["Range Rover", "S-Class", "Viano", "JetClass", "JetClass Senzati"];
     if (journeyType !== "client_car" && (!vehicle || !allowedVehicles.includes(vehicle))) {
       return new Response(JSON.stringify({ success: false, error: "Invalid vehicle" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -114,26 +114,30 @@ export const allVehicles: Vehicle[] = [
     ],
   },
   {
-    slug: "jetclass-7-seat",
-    name: "JetClass Seven",
+    slug: "jetclass-senzati",
+    name: "JetClass Senzati",
     modelYear: "2026/2027",
-    // Not delivered yet, so not on the site. Take this line out on the day
-    // it arrives and the page is live again exactly as it is.
-    hidden: true,
-    image: jc7ExteriorFront,
+    // The side profile, so the card sits with the other four rather than
+    // shouting over them with a head-on shot
+    image: jc7ExteriorSide,
     interiorImage: jc7Cabin,
     objectPos: "object-center",
-    passengers: 7,
+    passengers: 5,
     luggage: 4,
     features: [
-      "Seven Seats in Silk Beige Hide",
+      "Five Seats in Silk Beige Hide",
       "Reclining Captain Chairs",
-      "Panoramic Roof and Starlight Headliner",
+      "Heated and Cooled Seats",
+      "Massage Seats",
+      "Starlink Satellite Wi-Fi",
       "Rear Entertainment Screen",
+      "PlayStation 5",
+      "Apple TV",
+      "Every Television Channel",
+      "Panoramic Roof and Starlight Headliner",
       "Chilled Refreshment Console",
       "Cut Glass Barware",
       "Ambient Cabin Lighting",
-      "Wi-Fi Connectivity",
     ],
     gallery: [
       jc7ExteriorSide, jc7ExteriorFront, jc7ExteriorRear,

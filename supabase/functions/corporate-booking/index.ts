@@ -33,6 +33,7 @@ const CAPACITY: Record<string, number> = {
   "Range Rover": 3,
   "Viano": 6,
   "JetClass": 5,
+  "JetClass Senzati": 5,
   [CLIENT_CAR]: 7,
 };
 
@@ -41,6 +42,7 @@ const vehicleToBookingClass: Record<string, string> = {
   "S-Class": "Executive",
   "Viano": "VIP",
   "JetClass": "VIP",
+  "JetClass Senzati": "VIP",
 };
 
 const dispatchMonthNames = [

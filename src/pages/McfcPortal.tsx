@@ -53,7 +53,7 @@ const CITY_DESKS = ["mcfc", "mcfcw"];
 const GROUP_ORDER = ["First Team", "Management", "Executives"];
 
 const CLIENT_CAR = "Client's own car";
-const VEHICLES = ["S-Class", "Range Rover", "Viano", "JetClass", CLIENT_CAR];
+const VEHICLES = ["S-Class", "Range Rover", "Viano", "JetClass", "JetClass Senzati", CLIENT_CAR];
 
 /** Passenger seats per vehicle (chauffeur excluded); must match the server */
 const CAPACITY: Record<string, number> = {
@@ -61,6 +61,7 @@ const CAPACITY: Record<string, number> = {
   "Range Rover": 3,
   Viano: 6,
   JetClass: 5,
+  "JetClass Senzati": 5,
   // We drive whatever they own; the desk tells us the car, we trust the seats
   [CLIENT_CAR]: 7,
 };
