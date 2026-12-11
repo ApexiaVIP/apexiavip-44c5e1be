@@ -2,7 +2,6 @@ import rangeRover from "@/assets/vehicle-range-rover.jpg";
 import sClass from "@/assets/vehicle-s-class.jpg";
 import vClass from "@/assets/vehicle-v-class.jpg";
 import jetClass from "@/assets/vehicle-jet-class.jpg";
-import jetClassSenzati from "@/assets/vehicle-jetclass-senzati.jpg";
 import interiorRangeRover from "@/assets/interior-range-rover.jpg";
 import interiorSClass from "@/assets/interior-s-class.jpg";
 import interiorViano from "@/assets/interior-viano.jpg";
@@ -118,11 +117,9 @@ export const allVehicles: Vehicle[] = [
     slug: "jetclass-senzati",
     name: "JetClass Senzati",
     modelYear: "2026/2027",
-    // The delivery photographs were taken outdoors on a bright day, which
-    // stands out against the studio shots of the other four. This is that
-    // same side profile lifted onto the same dark set; the daylight original
-    // still opens the gallery below.
-    image: jetClassSenzati,
+    // The real delivery photograph. It was taken outdoors, so it does not
+    // match the other four, but it is the car and it is clean.
+    image: jc7ExteriorSide,
     interiorImage: jc7Cabin,
     objectPos: "object-center",
     passengers: 5,
