@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { vehicles } from "@/data/vehicles";
+import VehicleAmenities from "@/components/VehicleAmenities";
 
 const Vehicles = () => {
   return (
@@ -33,6 +34,12 @@ const Vehicles = () => {
                     {vehicle.name}
                   </p>
                   <div className="h-px flex-1 mx-6 bg-border" />
+                  {/* Sits where the rule ends, so a car with nothing to say
+                      leaves the line running on exactly as it did before */}
+                  <VehicleAmenities
+                    amenities={vehicle.amenities}
+                    className="text-champagne/50 group-hover:text-champagne/80 transition-colors duration-700"
+                  />
                 </div>
               </Link>
             ))}

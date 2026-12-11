@@ -4,6 +4,7 @@ import { ArrowLeft, Users, Briefcase } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { vehicles } from "@/data/vehicles";
+import VehicleAmenities from "@/components/VehicleAmenities";
 
 const VehicleDetail = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -106,6 +107,19 @@ const VehicleDetail = () => {
                   <div className="absolute inset-0 bg-[hsl(40_30%_50%/0.08)] pointer-events-none" />
                 </div>
               </>
+            )}
+
+            {/* The signature kit, spelled out. Only a car that has some.
+                A thin ruled band rather than a panel, so it reads as part of
+                the page and not as an advertisement laid over it. */}
+            {vehicle.amenities && vehicle.amenities.length > 0 && (
+              <div className="border-y border-border py-6 mb-20">
+                <VehicleAmenities
+                  amenities={vehicle.amenities}
+                  labelled
+                  className="justify-center text-champagne/80"
+                />
+              </div>
             )}
 
             {/* Specs & Features */}

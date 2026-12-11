@@ -34,6 +34,8 @@ import { appendStop, lastSetDown } from "@/lib/journey";
 import { useAuth } from "@/hooks/useAuth";
 import apexiaLogo from "@/assets/apexia-logo.svg";
 import mcfcBadge from "@/assets/mcfc-badge.svg";
+import { vehicles as fleet } from "@/data/vehicles";
+import VehicleAmenities from "@/components/VehicleAmenities";
 
 /**
  * Partner travel desk. Outside: members' unbranded sign-in (SMS code).
@@ -2323,6 +2325,16 @@ const McfcPortal = () => {
                       </option>
                     ))}
                   </select>
+                  {/* What is aboard the one they have chosen. A select cannot
+                      carry it, and the desk books for guests who are told
+                      what they are getting, so it goes underneath. */}
+                  <div style={{ color: `${NAVY}99` }}>
+                    <VehicleAmenities
+                      amenities={fleet.find((f) => f.name === car.vehicle)?.amenities}
+                      labelled
+                      className="mt-3"
+                    />
+                  </div>
                 </div>
               </div>
 

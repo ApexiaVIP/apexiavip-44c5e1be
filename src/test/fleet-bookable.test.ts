@@ -79,6 +79,31 @@ describe("the fleet a member can see", () => {
     }
   });
 
+  it("never shows an amenity the car's own feature list does not claim", () => {
+    for (const v of allVehicles) {
+      for (const a of v.amenities ?? []) {
+        expect(v.features, `${v.name} shows "${a.label}" and does not list it`)
+          .toContain(a.label);
+      }
+    }
+  });
+
+  it("gives the Senzati the strip and leaves the rest of the fleet plain", () => {
+    for (const v of vehicles) {
+      const strip = v.amenities ?? [];
+      if (v.slug === "jetclass-senzati") {
+        // The booking card draws four. Fewer than that and the row looks
+        // like an oversight rather than a distinction.
+        expect(strip.length, "the Senzati has too thin a strip").toBeGreaterThanOrEqual(4);
+        for (const kit of ["Starlink Satellite Wi-Fi", "PlayStation 5"]) {
+          expect(strip.map((a) => a.label), `the Senzati stopped showing ${kit}`).toContain(kit);
+        }
+      } else {
+        expect(strip, `${v.name} has a strip, which takes the point off the Senzati's`).toHaveLength(0);
+      }
+    }
+  });
+
   it("shows every car with its own photographs", () => {
     for (const v of vehicles) {
       expect(v.image, `${v.name} has no picture`).toBeTruthy();

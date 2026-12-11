@@ -38,6 +38,18 @@ import scSide from "@/assets/sc-side.jpg";
 import scInterior from "@/assets/sc-interior.jpg";
 import scFrontTop from "@/assets/sc-front-top.jpg";
 
+/**
+ * The icons the amenity strip can draw. Keys rather than components, so this
+ * file stays data: the component that renders them owns the drawing.
+ */
+export type AmenityIcon = "satellite" | "console" | "screen" | "seats" | "bar";
+
+export interface Amenity {
+  icon: AmenityIcon;
+  /** Said in full on hover and to a screen reader, so the icon is never the only telling */
+  label: string;
+}
+
 export interface Vehicle {
   slug: string;
   name: string;
@@ -48,6 +60,15 @@ export interface Vehicle {
   passengers: number;
   luggage: number;
   features: string[];
+  /**
+   * The few things worth a glance while somebody is choosing a car, shown as
+   * icons beside the name. Each label is one of the car's own `features`
+   * word for word, so the strip can never claim something the full list does
+   * not say. Only a car carrying something the others do
+   * not has these, so the strip reads as a distinction rather than as a row
+   * every card happens to have.
+   */
+  amenities?: Amenity[];
   gallery?: string[];
   /** Shown under the name, for a car whose model year is worth stating */
   modelYear?: string;
@@ -140,6 +161,13 @@ export const allVehicles: Vehicle[] = [
       "Chilled Refreshment Console",
       "Cut Glass Barware",
       "Ambient Cabin Lighting",
+    ],
+    amenities: [
+      { icon: "satellite", label: "Starlink Satellite Wi-Fi" },
+      { icon: "console", label: "PlayStation 5" },
+      { icon: "screen", label: "Apple TV" },
+      { icon: "seats", label: "Massage Seats" },
+      { icon: "bar", label: "Chilled Refreshment Console" },
     ],
     gallery: [
       jc7ExteriorSide, jc7ExteriorFront, jc7ExteriorRear,

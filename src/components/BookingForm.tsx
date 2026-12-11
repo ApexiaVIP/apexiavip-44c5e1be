@@ -40,10 +40,16 @@ import LocationSearch from "@/components/LocationSearch";
 import type { PlaceSuggestion } from "@/lib/mfa";
 
 import { vehicles as fleet } from "@/data/vehicles";
+import VehicleAmenities from "@/components/VehicleAmenities";
 
 // The cars a member can pick come straight from the fleet, so a new car
 // cannot be live on the brochure and missing from the booking form.
-const vehicles = fleet.map((v) => ({ name: v.name, image: v.image, mirrored: !!v.mirrored }));
+const vehicles = fleet.map((v) => ({
+  name: v.name,
+  image: v.image,
+  mirrored: !!v.mirrored,
+  amenities: v.amenities,
+}));
 
 const addressSchema = z.object({
   line1: z.string().trim().min(1, "Address line 1 is required").max(200),
@@ -709,9 +715,21 @@ const BookingForm = () => {
                     </div>
                     <div
                       className={cn(
-                        "absolute inset-0 flex items-end justify-center pb-3 bg-gradient-to-t from-black/70 to-transparent"
+                        "absolute inset-0 flex flex-col items-center justify-end gap-1.5 pb-3 bg-gradient-to-t from-black/70 to-transparent"
                       )}
                     >
+                      {/* What is in this one, for the car that has something
+                          the others do not. Above the name and dimmer than it,
+                          so it is the second thing read rather than the first. */}
+                      <VehicleAmenities
+                        amenities={v.amenities}
+                        limit={4}
+                        size="sm"
+                        className={cn(
+                          "transition-colors duration-300",
+                          selectedVehicle === v.name ? "text-champagne/80" : "text-champagne/50"
+                        )}
+                      />
                       <span
                         className={cn(
                           "text-[10px] tracking-[0.2em] uppercase font-light transition-colors duration-300",
