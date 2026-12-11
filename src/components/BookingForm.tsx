@@ -43,7 +43,7 @@ import { vehicles as fleet } from "@/data/vehicles";
 
 // The cars a member can pick come straight from the fleet, so a new car
 // cannot be live on the brochure and missing from the booking form.
-const vehicles = fleet.map((v) => ({ name: v.name, image: v.image }));
+const vehicles = fleet.map((v) => ({ name: v.name, image: v.image, mirrored: !!v.mirrored }));
 
 const addressSchema = z.object({
   line1: z.string().trim().min(1, "Address line 1 is required").max(200),
@@ -679,7 +679,7 @@ const BookingForm = () => {
               <FormLabel className="text-smoke text-xs tracking-[0.2em] uppercase">
                 Select Vehicle
               </FormLabel>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+              <div className="flex flex-wrap justify-center gap-3 mt-3">
                 {vehicles.map((v) => (
                   <button
                     key={v.name}
@@ -687,6 +687,7 @@ const BookingForm = () => {
                     onClick={() => field.onChange(v.name)}
                     className={cn(
                       "relative overflow-hidden group cursor-pointer transition-all duration-500",
+                      "basis-[calc(50%-0.375rem)] md:basis-[calc(33.333%-0.5rem)]",
                       "border",
                       selectedVehicle === v.name
                         ? "border-champagne"
@@ -702,7 +703,7 @@ const BookingForm = () => {
                           selectedVehicle === v.name
                             ? "opacity-90 scale-105"
                             : "opacity-50 group-hover:opacity-70",
-                          v.name === "JetClass" && "scale-x-[-1]"
+                          v.mirrored && "scale-x-[-1]"
                         )}
                       />
                     </div>
