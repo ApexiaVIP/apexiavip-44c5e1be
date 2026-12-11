@@ -25,6 +25,19 @@ function namesIn(source: string, declaration: string): string[] {
     .filter(Boolean);
 }
 
+/** The numbers in a named `Record<string, number>` literal in a source file. */
+function seatsIn(source: string, declaration: string): Record<string, number> {
+  const at = source.indexOf(declaration);
+  expect(at, `${declaration} not found`).toBeGreaterThan(-1);
+  const open = at + declaration.length;
+  const body = source.slice(open, source.indexOf("}", open));
+  const seats: Record<string, number> = {};
+  for (const m of body.matchAll(/(?:"([^"]+)"|([A-Za-z][\w-]*))\s*:\s*(\d+)/g)) {
+    seats[m[1] ?? m[2]] = Number(m[3]);
+  }
+  return seats;
+}
+
 const sendBooking = read("supabase/functions/send-booking/index.ts");
 const corporate = read("supabase/functions/corporate-booking/index.ts");
 const cityDesk = read("src/pages/McfcPortal.tsx");
@@ -107,6 +120,18 @@ describe("the City desk", () => {
     const offered = namesIn(cityDesk, "const VEHICLES = [");
     for (const name of onTheSite) {
       expect(offered, `the City desk cannot pick ${name}`).toContain(name);
+    }
+  });
+
+  it("seats every car the same number as the brochure and the server", () => {
+    const CAP = "const CAPACITY: Record<string, number> = {";
+    const serverSeats = seatsIn(corporate, CAP);
+    const deskSeats = seatsIn(cityDesk, CAP);
+    for (const v of vehicles) {
+      expect(serverSeats[v.name], `corporate-booking seats ${v.name} differently`)
+        .toBe(v.passengers);
+      expect(deskSeats[v.name], `the City desk seats ${v.name} differently`)
+        .toBe(v.passengers);
     }
   });
 

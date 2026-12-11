@@ -57,7 +57,7 @@ const VEHICLES = ["S-Class", "Range Rover", "Viano", "JetClass", "JetClass Senza
 
 /** Passenger seats per vehicle (chauffeur excluded); must match the server */
 const CAPACITY: Record<string, number> = {
-  "S-Class": 2,
+  "S-Class": 3,
   "Range Rover": 3,
   Viano: 6,
   JetClass: 5,

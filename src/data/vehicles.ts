@@ -156,7 +156,7 @@ export const allVehicles: Vehicle[] = [
     interiorImage: interiorJetClass,
     objectPos: "object-center",
     mirrored: true,
-    passengers: 4,
+    passengers: 5,
     luggage: 3,
     features: [
       "Private Jet-Inspired Cabin",

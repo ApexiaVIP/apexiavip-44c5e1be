@@ -29,7 +29,7 @@ const CLIENT_CAR = "Client's own car";
 
 // Seats available per vehicle (must match the portal UI)
 const CAPACITY: Record<string, number> = {
-  "S-Class": 2,
+  "S-Class": 3,
   "Range Rover": 3,
   "Viano": 6,
   "JetClass": 5,
