@@ -36,6 +36,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
+import { useEffect } from "react";
+import { sendNextJourneyToWatch } from "@/lib/watch";
 
 interface StoredAddress {
   line1?: string;
@@ -210,6 +212,11 @@ const Bookings = () => {
   // An as-directed hire that runs over is still running, so the clock cannot
   // be what decides this
   const upcoming = (bookings ?? []).filter((b) => stillRunning(b, now));
+
+  // Keep the watch in step with the list the phone has just loaded.
+  useEffect(() => {
+    void sendNextJourneyToWatch(bookings);
+  }, [bookings]);
   const past = (bookings ?? []).filter((b) => !upcoming.includes(b));
 
   // A journey is "live" from 90 minutes before pickup until it finishes. The
