@@ -25,6 +25,8 @@ import { applyTheme, themeFor } from "@/lib/appTheme";
 import { useAuth } from "@/hooks/useAuth";
 // Aliased to a stub in native builds: the partner desk is desktop only
 import McfcPortal from "@/pages/McfcPortal";
+// The reading half of that desk, which does ship in the apps
+import DeskJourneys from "./pages/DeskJourneys";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -105,6 +107,7 @@ const App = () => (
             <Route path="/driver" element={<Driver />} />
             <Route path="/book" element={<Book />} />
             <Route path="/mcfc" element={<McfcPortal />} />
+            <Route path="/journeys" element={<DeskJourneys />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

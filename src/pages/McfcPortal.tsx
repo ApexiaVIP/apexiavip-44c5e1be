@@ -36,6 +36,9 @@ import apexiaLogo from "@/assets/apexia-logo.svg";
 import mcfcBadge from "@/assets/mcfc-badge.svg";
 import { vehicles as fleet } from "@/data/vehicles";
 import VehicleAmenities from "@/components/VehicleAmenities";
+// The app needs the same desk, and the portal is not in the app, so the
+// call itself lives where both can reach it
+import { invokeDesk, deskLabel as deskLabelFor } from "@/lib/desk";
 
 /**
  * Partner travel desk. Outside: members' unbranded sign-in (SMS code).
@@ -375,23 +378,6 @@ const todayStr = () => {
   ).padStart(2, "0")}`;
 };
 
-/** Invoke the desk's edge function, surfacing the server's error message. */
-const invokeDesk = async (body: Record<string, unknown>) => {
-  const { data, error } = await supabase.functions.invoke("corporate-booking", { body });
-  if (error) {
-    let message = "Something went wrong. Please try again.";
-    try {
-      const parsed = await (error as { context?: Response }).context?.json();
-      if (parsed?.error) message = parsed.error;
-    } catch {
-      // keep generic message
-    }
-    throw new Error(message);
-  }
-  if (!data?.success) throw new Error(data?.error ?? "Something went wrong. Please try again.");
-  return data;
-};
-
 const DESK_VIEWS = ["desk", "fixtures", "map", "people", "addresses", "schedule"] as const;
 type DeskView = (typeof DESK_VIEWS)[number];
 
@@ -503,7 +489,7 @@ const McfcPortal = () => {
   const desk = (isAdmin && deskSwitch) || profile?.corporate || "";
   const hasDeskAccess = CITY_DESKS.includes(desk);
   // Says which desk you are on, so neither side wonders whose list this is
-  const deskLabel = desk === "mcfcw" ? "Women's Team Travel Desk" : "Team Travel Desk";
+  const deskLabel = deskLabelFor(desk);
   // Each desk call says which desk it is for; the server ignores it unless
   // the caller is an admin
   const deskInvoke = useCallback(

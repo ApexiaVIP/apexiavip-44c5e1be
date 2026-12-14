@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { CalendarPlus, CarFront, Navigation, ShieldCheck, UserRound } from "lucide-react";
+import { CalendarPlus, CarFront, ClipboardList, Navigation, ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { isInstalledApp } from "@/lib/appLinks";
 
@@ -20,12 +20,16 @@ const NativeTabBar = () => {
   if (pathname === "/login" || pathname.startsWith("/mcfc")) return null;
 
   const isChauffeur = (profile as { is_driver?: boolean } | null)?.is_driver === true;
+  // Somebody who runs a club's travel desk gets their day sheet in the app.
+  // The desk itself stays on a computer; this is the reading half of it.
+  const onDesk = !!(profile as { corporate?: string } | null)?.corporate;
   // A chauffeur has one screen, so the bar would only get in the way. Someone
   // who is both, which the office are while they are testing, keeps it.
   if (isChauffeur && !isAdmin) return null;
 
   const visible = [
     ...memberTabs,
+    ...(onDesk ? [{ to: "/journeys", label: "Team", icon: ClipboardList }] : []),
     ...(isChauffeur ? [{ to: "/driver", label: "Driving", icon: Navigation }] : []),
     ...(isAdmin ? [{ to: "/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];

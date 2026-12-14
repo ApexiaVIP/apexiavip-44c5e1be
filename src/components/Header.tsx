@@ -79,6 +79,16 @@ const Header = ({ compact = false }: Props) => {
                 Admin
               </Link>
             )}
+            {/* A desk user reaches their day sheet from here too, or the
+                route exists with nothing pointing at it */}
+            {user && !native && (profile as { corporate?: string } | null)?.corporate && (
+              <Link
+                to="/journeys"
+                className="text-smoke hover:text-foreground transition-colors duration-500 text-xs tracking-[0.2em] uppercase"
+              >
+                Journeys
+              </Link>
+            )}
             {user && !native && (
               <Link
                 to="/bookings"
