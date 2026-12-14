@@ -90,9 +90,15 @@ That is how you would give a men's desk account the squad without the
 executives. It is enforced in the database and on the server, not in the
 screen, so it holds however they reach it.
 
-**3. Tell them where to go.** `apexiavip.com/mcfc` on a computer. They sign in
-with the account from step 1 and the desk is simply there. No separate portal
-address and no second password.
+**3. Tell them where to go.** `apexiavip.com/mcfc` on a computer. No separate
+portal address and no second password.
+
+Say this bit explicitly, because it is where people get stuck: **the sign-in
+screen opens asking for a mobile number**, and signing in by email is behind a
+link that says "Use email instead". A desk user invited by email will land on
+the mobile box and think they are in the wrong place. Tell them to click that
+link and enter their work address, and that the six digit code comes to that
+address.
 
 ## What they get
 
