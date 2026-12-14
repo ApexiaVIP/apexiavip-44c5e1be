@@ -22,6 +22,7 @@
 		D05C245BB1DBE659A8154A7C /* ApexiaWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FFF2E6B7A8917DA2EBAAFC2C /* ApexiaWatch Watch App.app */; };
 		D684FEEE34175B6EC8AEBC20 /* NextJourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8EA9DB91DE53D5ACF620484 /* NextJourneyView.swift */; };
 		E6FD31AF3ED69F2F8C515FE2 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9999DB38DB1744BE601AF418 /* WatchBridge.swift */; };
+		E8544C20E8D31CE62C9D5D49 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 78A12AAF1C6A3C6061268472 /* Assets.xcassets */; };
 		ED9B17369A12D1E78F3FB526 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35D22346485E4C76CF615877 /* Journey.swift */; };
 /* End PBXBuildFile section */
 
@@ -62,6 +63,7 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		575A5F022BD92CFF8E9097C7 /* WatchLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		78A12AAF1C6A3C6061268472 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		9999DB38DB1744BE601AF418 /* WatchBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 				D8EA9DB91DE53D5ACF620484 /* NextJourneyView.swift */,
 				35D22346485E4C76CF615877 /* Journey.swift */,
 				575A5F022BD92CFF8E9097C7 /* WatchLink.swift */,
+				78A12AAF1C6A3C6061268472 /* Assets.xcassets */,
 			);
 			name = "ApexiaWatch Watch App";
 			path = "ApexiaWatch Watch App";
@@ -255,6 +258,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E8544C20E8D31CE62C9D5D49 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
