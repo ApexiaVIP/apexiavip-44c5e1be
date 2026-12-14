@@ -1,8 +1,8 @@
 /**
  * Who a desk can invite, and who pays.
  *
- * Two invitations that must not become one. A player gets the app: her own
- * journeys, her own bookings, her own invoices, and nothing of the squad's.
+ * Two invitations that must not become one. A player gets the app: their own
+ * journeys, their own bookings, their own invoices, and nothing of the squad's.
  * A member of the club's operations staff gets the desk itself, which is the
  * whole squad's movements and the power to hand it to somebody else. Mixing
  * them up either way is the failure that matters: a player holding the desk
@@ -98,14 +98,14 @@ console.log("\ninviting a player to the app");
 setUp();
 let res = await call({ action: "invite_passenger", id: "p-1", phone: "+447700900001" });
 ok("a player on the desk can be invited", res.status, 200);
-ok("and an account is made for her", globalThis.__created.length, 1);
-ok("in her own name", globalThis.__created[0]?.user_metadata?.full_name, "Khadija Shaw");
+ok("and an account is made", globalThis.__created.length, 1);
+ok("in their own name", globalThis.__created[0]?.user_metadata?.full_name, "Khadija Shaw");
 
 const profileWrites = wrote("profiles", "insert");
-ok("her membership carries no desk", profileWrites[0]?.payload?.corporate, undefined);
+ok("the membership carries no desk", profileWrites[0]?.payload?.corporate, undefined);
 ok("and no group limit", profileWrites[0]?.payload?.corporate_groups, undefined);
-ok("nothing puts her on a desk afterwards", wrote("profiles", "update").length, 0);
-ok("and the list records that she is on the app", wrote("corporate_passengers", "update").length, 1);
+ok("nothing puts them on a desk afterwards", wrote("profiles", "update").length, 0);
+ok("and the list records that they are on the app", wrote("corporate_passengers", "update").length, 1);
 
 setUp();
 res = await call({ action: "invite_passenger", id: "p-5", phone: "+447700900005" });
@@ -160,6 +160,48 @@ ok("the desk needs an email, since it is a computer product", res.status, 400);
 setUp();
 res = await call({ action: "invite_desk", email: "pa@example.com" });
 ok("and a name", res.status, 400);
+
+console.log("\nan executive's saved address");
+
+/*
+ * The address book is scoped by group in the policy, so a First Team
+ * assistant cannot read an executive's home address. This function runs as
+ * the service role, which the policy does not apply to, so the one path that
+ * could never show that address could still delete it.
+ */
+const withAddresses = (groups) => {
+  setUp(groups);
+  globalThis.__tables.corporate_passengers.push(
+    { id: "x-1", corporate: "mcfcw", name: "A Chairman", grp: "Executives", active: true,
+      is_group: false, phone: "", email: "", member_user_id: null }
+  );
+  globalThis.__tables.corporate_addresses = [
+    { id: "a-1", corporate: "mcfcw", passenger_id: "x-1", label: "Home", address: "A private house" },
+    { id: "a-2", corporate: "mcfcw", passenger_id: null, label: "Etihad", address: "Etihad Campus" },
+    { id: "a-3", corporate: "mcfc", passenger_id: null, label: "Other desk", address: "Elsewhere" },
+  ];
+};
+
+const deletes = () => wrote("corporate_addresses", "delete").length;
+
+withAddresses(["First Team"]);
+res = await call({ action: "address_delete", id: "a-1" });
+ok("a limited assistant cannot delete an executive's address", res.status, 400);
+ok("and nothing is deleted", deletes(), 0);
+ok("and the answer gives nothing away", res.body.error, "Invalid address");
+
+withAddresses(["First Team"]);
+await call({ action: "address_delete", id: "a-2" });
+ok("the desk's own shared address is still theirs to delete", deletes(), 1);
+
+withAddresses(null);
+await call({ action: "address_delete", id: "a-1" });
+ok("an unrestricted desk user can delete it", deletes(), 1);
+
+withAddresses(null);
+res = await call({ action: "address_delete", id: "a-3" });
+ok("nobody can reach another desk's address", res.status, 400);
+ok("and nothing is deleted", deletes(), 0);
 
 console.log("\nwho the journey is invoiced to");
 

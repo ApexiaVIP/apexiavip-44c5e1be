@@ -676,6 +676,27 @@ serve(async (req) => {
     if (action === "address_delete") {
       const id = typeof body.id === "string" && body.id ? body.id : "";
       if (!id) return json(400, { success: false, error: "Invalid address" });
+      /*
+       * A personal address belongs to the person it is saved against, so a
+       * limited assistant may only delete one of their own people's. Reading
+       * the address book is already scoped this way in the policy, and this
+       * runs as the service role, which the policy does not apply to: without
+       * this, the one path that could not show an executive's home address
+       * could still delete it.
+       */
+      const { data: addr } = await supabase
+        .from("corporate_addresses")
+        .select("passenger_id")
+        .eq("id", id)
+        .eq("corporate", corporate)
+        .maybeSingle();
+      if (!addr) return json(400, { success: false, error: "Invalid address" });
+      if (addr.passenger_id) {
+        const visible = await scopedPassengers("id");
+        if (!visible.some((r) => r.id === addr.passenger_id)) {
+          return json(400, { success: false, error: "Invalid address" });
+        }
+      }
       const { error: delError } = await supabase
         .from("corporate_addresses")
         .delete()
