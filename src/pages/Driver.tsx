@@ -1370,7 +1370,7 @@ const Driver = () => {
 
       {/* The job after this one, kept to a thin line along the bottom */}
       {next && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-border pb-[env(safe-area-inset-bottom)]">
+        <div className="app-dock fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-border pb-[env(safe-area-inset-bottom)]">
           <div className="container mx-auto px-6 max-w-2xl py-3 flex items-center gap-3 text-xs">
             <span className="text-champagne tracking-[0.2em] uppercase text-[10px] flex-none">Next</span>
             <span className="font-mono text-smoke/80 flex-none">{ukTime(next.collection_at)}</span>

@@ -12,7 +12,7 @@ const MemberLayout = ({ children }: { children: ReactNode }) => (
     <main
       className={
         isInstalledApp()
-          ? "pt-[calc(env(safe-area-inset-top)+8.5rem)] pb-[calc(env(safe-area-inset-bottom)+5.5rem)]"
+          ? "app-main pt-[calc(env(safe-area-inset-top)+8.5rem)] pb-[calc(env(safe-area-inset-bottom)+5.5rem)]"
           : "pt-40 md:pt-44"
       }
     >

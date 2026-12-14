@@ -195,6 +195,12 @@
       font-size: 11px;
     }
 
+    /* Which entry you are on, shown the way a desktop menu shows it. */
+    html.native .app-nav-link[aria-current="page"] {
+      background: hsl(var(--champagne) / 0.1);
+      box-shadow: inset 2px 0 0 hsl(var(--champagne));
+    }
+
     /*
      * The content keeps clear of the rail rather than sliding under it, and
      * only when there is a rail. The nav is absent before sign-in, on the
@@ -203,6 +209,37 @@
      */
     html.native body:has(.app-nav) {
       padding-right: 13rem;
+    }
+
+    /*
+     * Anything else pinned to the viewport stops at the rail instead of
+     * running under it. Sign out sits at the right-hand end of the header,
+     * so without this the menu covers the way out of the app.
+     */
+    html.native body:has(.app-nav) .app-header,
+    html.native body:has(.app-nav) .app-dock,
+    html.native body:has(.app-nav) .app-toasts {
+      right: 13rem;
+    }
+
+    /*
+     * Opened out, the phone is wider than it is tall: 657 by 462 points. The
+     * height is the scarce half, and a badge and a top margin sized for a
+     * tall phone were taking a third of it before a word of the screen
+     * appeared. So the chrome gets out of the way here.
+     */
+    html.native .app-header .container {
+      padding-top: 0.625rem;
+      padding-bottom: 0.625rem;
+    }
+
+    html.native .app-header img {
+      height: 2.5rem;
+    }
+
+    html.native .app-main {
+      padding-top: calc(env(safe-area-inset-top) + 4.75rem);
+      padding-bottom: 1.25rem;
     }
   }
 
