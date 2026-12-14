@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { ukWallClockUtc } from "../_shared/ukTime.ts";
+// A desk invites its own people, and makes the same kind of member the
+// office makes
+import { createMember, isValidPhone, trySendSms } from "../_shared/members.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -469,6 +472,144 @@ serve(async (req) => {
       return json(200, { success: true });
     }
 
+    /*
+     * Invite somebody on this desk's list to the app.
+     *
+     * The app only. They get an ordinary membership with no desk on it, so
+     * they see their own journeys and book their own cars and are invoiced for
+     * them themselves. A player is not given the desk: the desk is the whole
+     * squad's movements, the address book and every colleague's journey, and
+     * no club wants a player holding that.
+     *
+     * Scoped to the caller's own desk and their own groups, so a limited
+     * assistant cannot invite somebody they are not allowed to see.
+     */
+    if (action === "invite_passenger") {
+      const id = typeof body.id === "string" && body.id ? body.id : "";
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const phone = typeof body.phone === "string" ? body.phone.replace(/[\s\-()]/g, "") : "";
+
+      const visible = await scopedPassengers("id, name, is_group, member_user_id");
+      const who = visible.find((r) => r.id === id);
+      if (!who) return json(400, { success: false, error: "Unknown passenger" });
+      if (who.is_group === true) {
+        return json(400, {
+          success: false,
+          error: "That is a group rather than a person, so there is nobody to invite",
+        });
+      }
+      if (who.member_user_id) {
+        return json(400, {
+          success: false,
+          error: `${who.name} already has an account. They sign in at apexiavip.com/login.`,
+        });
+      }
+      if (!email && !phone) {
+        return json(400, {
+          success: false,
+          error: "A mobile number or an email address is required",
+        });
+      }
+      if (email && (!email.includes("@") || email.length > 255)) {
+        return json(400, { success: false, error: "Check that email address" });
+      }
+      if (phone && !isValidPhone(phone)) {
+        return json(400, {
+          success: false,
+          error: "Mobile must be in international format, for example +447700900123",
+        });
+      }
+      if (phone && !phone.startsWith("+44") && !email) {
+        return json(400, {
+          success: false,
+          error:
+            "Somebody outside the UK needs an email address: we cannot reliably text every country, and their sign-in code would have nowhere to go.",
+        });
+      }
+
+      const made = await createMember(supabase, {
+        fullName: String(who.name ?? ""),
+        email,
+        phone,
+        isDriver: false,
+        invitedBy: userData.user.id,
+      });
+      if (made.error) return json(400, { success: false, error: made.error });
+
+      // Written after the account exists, so a failed invitation leaves the
+      // row sayable-to again rather than marked as done
+      const { error: linkError } = await supabase
+        .from("corporate_passengers")
+        .update({ member_user_id: made.userId })
+        .eq("id", id)
+        .eq("corporate", corporate);
+      if (linkError) throw linkError;
+      return json(200, { success: true, user_id: made.userId });
+    }
+
+    /*
+     * Invite somebody to work this desk: another member of the club's
+     * operations staff, or a PA.
+     *
+     * They get the desk itself, unrestricted, which is everything the inviter
+     * can do including inviting again. That is why only a caller with no group
+     * limit may do it: an assistant confined to one group must not be able to
+     * mint an account that is confined to nothing.
+     *
+     * No passenger row is needed. A PA is not somebody the desk books a car
+     * for, so requiring one would mean putting a person on the travel list who
+     * never travels.
+     */
+    if (action === "invite_desk") {
+      if (groupScope && groupScope.length > 0) {
+        return json(403, {
+          success: false,
+          error: "Only an unrestricted desk user can give somebody else the desk",
+        });
+      }
+      const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const phone = typeof body.phone === "string" ? body.phone.replace(/[\s\-()]/g, "") : "";
+      if (!fullName || fullName.length > 100) {
+        return json(400, { success: false, error: "Enter their name" });
+      }
+      if (!email || !email.includes("@") || email.length > 255) {
+        // The desk is a computer product, so an address is the way in
+        return json(400, { success: false, error: "Enter their work email address" });
+      }
+      if (phone && !isValidPhone(phone)) {
+        return json(400, {
+          success: false,
+          error: "Mobile must be in international format, for example +447700900123",
+        });
+      }
+
+      const made = await createMember(supabase, {
+        fullName,
+        email,
+        phone,
+        isDriver: false,
+        invitedBy: userData.user.id,
+      });
+      if (made.error) return json(400, { success: false, error: made.error });
+
+      const { error: deskError } = await supabase
+        .from("profiles")
+        .update({ corporate, corporate_groups: null })
+        .eq("id", made.userId as string);
+      if (deskError) throw deskError;
+
+      // The membership welcome tells them they are a member, which is true and
+      // is not why they were invited. This says where the desk is.
+      if (phone) {
+        await trySendSms(
+          phone,
+          "APEXIA VIP: You have been given access to your club's travel desk. Open apexiavip.com/mcfc on a computer and sign in with this mobile number - we will text you a code."
+        );
+      }
+      return json(200, { success: true, user_id: made.userId });
+    }
+
     if (action === "passenger_update") {
       const id = typeof body.id === "string" && body.id ? body.id : "";
       const visible = await scopedPassengers("id");
@@ -797,6 +938,20 @@ serve(async (req) => {
     // booking. Amendments are per car: exactly one car, owned by the caller.
     const amendReference =
       typeof body.amendReference === "string" && body.amendReference ? body.amendReference : null;
+
+    /*
+     * Who is being invoiced for this one.
+     *
+     * The desk books for people whose travel is sometimes the club's and
+     * sometimes their own, and until now which it was got settled by Accounts
+     * weeks later from what the office remembered. The person booking it
+     * knows, so they are asked.
+     *
+     * 'club' when nothing is said, because that is what a club desk booking
+     * normally is, and because defaulting the other way would quietly start
+     * invoicing players for journeys the club has always paid for.
+     */
+    const payer = body.payer === "passenger" ? "passenger" : "club";
     if (amendReference) {
       if (cars.length !== 1) {
         return json(400, { success: false, error: "Amendments cover one car at a time" });
@@ -1022,6 +1177,10 @@ serve(async (req) => {
         // sent an unrecognised source and landed as quotations
         BookedBy: "Website",
         BookingNotes: [
+          // First, and only when it is not the club, because every desk
+          // journey before this one was the club's and silence has to keep
+          // meaning that. Who the passenger is follows a few lines down.
+          payer === "passenger" ? "INVOICE THE PASSENGER, NOT THE CLUB." : "",
           anyGrey ? "GREY TARMAC DROP OFF (front entrance)." : "",
           asDirected ? `AS DIRECTED: car at disposal for ${asDirectedHours} hours.` : "",
           journey.clientCar
@@ -1097,6 +1256,7 @@ serve(async (req) => {
           user_id: userData.user.id,
           reference: dispatchBookings[i].Reference,
           corporate,
+          payer,
           status: "Requested",
         }))
       );

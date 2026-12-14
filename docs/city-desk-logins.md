@@ -19,14 +19,54 @@ restriction applied to a person, it is the shape of the desk. The 32 people on
 it are the women's first team squad and five management staff, loaded from the
 club's own squad page on 27 October 2026.
 
-## Granting access
+## Two different invitations
 
-The person needs an Apexia account first, then one line of SQL. There is no
-screen for the second step yet, which is the one rough edge in this.
+The desk now hands out access itself, and what it hands out depends on who is
+getting it. These are not the same thing and must not be confused:
+
+| | **Invite to app** | **Give someone this desk** |
+|---|---|---|
+| Who it is for | A player, or anybody who only needs their own cars | Club operations staff, a PA |
+| What they see | Their own journeys only | The whole desk: every journey, the squad, the address book |
+| Can they book? | Yes, for themselves | Yes, for anybody on the desk |
+| Who is invoiced | **Them, as an individual** | The club, or whoever the booking says |
+| Where | On a phone, in the app | On a computer, at apexiavip.com/mcfc |
+
+A player is never given the desk. The desk is the whole squad's movements, and
+a player holding it could read where every team mate is going.
+
+**Invite to app:** open the Travel Desk tab, pick the person, make sure they
+have a mobile or an email on them, then press Invite to app. They get a text
+or an email and sign in with no password. The button says "On the app" once
+they have an account, so nobody gets invited twice.
+
+**Give someone this desk:** same tab, bottom of the list, name and work email.
+They get everything you have, including the power to invite somebody else,
+which is why only an unrestricted desk user can do it. An assistant limited to
+one group cannot hand out an account that is limited to nothing.
+
+## Who pays for a journey
+
+Every booking form now asks. **The club** is the default and is what every desk
+booking has always been, so leaving it alone changes nothing. Choosing **the
+passenger** marks the job for Accounts and the journey is invoiced to them
+rather than to the club.
+
+This is for the case the men's desk already has by hand, where the same person
+has some journeys on the club's account and some on their own, and which is
+which gets settled in an email weeks later. Asking the person booking it, at
+the moment they book it, is earlier and better informed.
+
+## Granting the first login on a desk
+
+The first person on a desk has nobody to invite them, so they need an Apexia
+account and one line of SQL. After that the desk invites its own people and
+this is not needed again.
 
 **1. Create the account.** Admin screen, Invite. Use their club email address.
-They get an email, set a password, and sign in once. Nothing of the club's is
-visible to them yet: they are an ordinary member at this point.
+They get an email, sign in with a code rather than a password, and that is
+enough. Nothing of the club's is visible to them yet: they are an ordinary
+member at this point.
 
 **2. Put them on the desk.** In the Supabase SQL editor:
 

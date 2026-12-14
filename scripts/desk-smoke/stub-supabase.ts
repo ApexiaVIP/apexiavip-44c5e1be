@@ -83,6 +83,22 @@ export const createClient = () => ({
       data: { user: { id: "user-1", email: "desk@example.com" } },
       error: null,
     }),
+    // Creating a membership, for the tests that invite somebody. Each new
+    // account is recorded so a test can ask what was made, and __createFails
+    // makes the next one fail the way a duplicate address does.
+    admin: {
+      createUser: async (attrs: Row) => {
+        const fail = (globalThis as Record<string, unknown>).__createFails;
+        if (fail) {
+          (globalThis as Record<string, unknown>).__createFails = false;
+          return { data: null, error: { message: String(fail) } };
+        }
+        const made = (globalThis as Record<string, unknown>).__created as Row[] | undefined;
+        const id = `new-user-${(made?.length ?? 0) + 1}`;
+        (made ?? []).push({ id, ...attrs });
+        return { data: { user: { id } }, error: null };
+      },
+    },
   },
   // Whether the caller holds the admin role, which each test sets, because
   // the desk switch turns on exactly this answer

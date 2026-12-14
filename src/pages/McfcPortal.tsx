@@ -240,6 +240,8 @@ interface Passenger {
   notify_sms: boolean;
   notify_email: boolean;
   notify_target: string;
+  /** Their membership, once the desk has invited them to the app */
+  member_user_id: string | null;
 }
 
 interface CorporateAddress {
@@ -412,6 +414,12 @@ const McfcPortal = () => {
   const [addresses, setAddresses] = useState<CorporateAddress[]>([]);
   const [travelDate, setTravelDate] = useState("");
   const [cars, setCars] = useState<CarRequest[]>([emptyCar()]);
+  /*
+   * Who the journey is invoiced to. The club unless somebody says otherwise,
+   * which is what every desk journey before this was, so an untouched form
+   * keeps meaning exactly what it meant yesterday.
+   */
+  const [payer, setPayer] = useState<"club" | "passenger">("club");
   const [submitted, setSubmitted] = useState<{
     cars: number;
     passengers: number;
@@ -450,6 +458,13 @@ const McfcPortal = () => {
   const [personAddrText, setPersonAddrText] = useState("");
   const [personName, setPersonName] = useState("");
   const [personRemoving, setPersonRemoving] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [inviteNote, setInviteNote] = useState<string | null>(null);
+  // Only an unrestricted desk user can hand somebody else the desk
+  const [deskName, setDeskName] = useState("");
+  const [deskEmail, setDeskEmail] = useState("");
+  const [deskInviting, setDeskInviting] = useState(false);
+  const [deskInviteNote, setDeskInviteNote] = useState<string | null>(null);
   const [newPersonName, setNewPersonName] = useState("");
   const [newPersonGroup, setNewPersonGroup] = useState("");
   const [newPersonError, setNewPersonError] = useState<string | null>(null);
@@ -533,7 +548,7 @@ const McfcPortal = () => {
     supabase
       .from("corporate_passengers")
       .select(
-        "id, name, grp, sort, phone, email, notify_sms, notify_email, notify_target, is_group"
+        "id, name, grp, sort, phone, email, notify_sms, notify_email, notify_target, is_group, member_user_id"
       )
       .eq("corporate", desk)
       .eq("active", true)
@@ -1139,6 +1154,52 @@ const McfcPortal = () => {
     }
   };
 
+  /*
+   * Give somebody on the list the app.
+   *
+   * The app and not this desk. They see their own journeys, book their own
+   * cars and are invoiced for those themselves. Nothing of the squad's.
+   */
+  const invitePerson = async () => {
+    if (!personId || !selectedPerson) return;
+    setInviting(true);
+    setInviteNote(null);
+    try {
+      await deskInvoke({
+        action: "invite_passenger",
+        id: personId,
+        email: personEmail.trim(),
+        phone: personPhone.trim(),
+      });
+      setInviteNote(`${selectedPerson.name} has been sent their invitation.`);
+      loadPassengers();
+    } catch (err) {
+      setInviteNote(err instanceof Error ? err.message : "We couldn't send that invitation.");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  /** Give somebody this desk: another member of the club's operations staff. */
+  const inviteDeskUser = async () => {
+    setDeskInviting(true);
+    setDeskInviteNote(null);
+    try {
+      await deskInvoke({
+        action: "invite_desk",
+        full_name: deskName.trim(),
+        email: deskEmail.trim(),
+      });
+      setDeskInviteNote(`${deskName.trim()} can now work this desk.`);
+      setDeskName("");
+      setDeskEmail("");
+    } catch (err) {
+      setDeskInviteNote(err instanceof Error ? err.message : "We couldn't send that invitation.");
+    } finally {
+      setDeskInviting(false);
+    }
+  };
+
   const removePerson = async () => {
     if (!personId) return;
     setPersonRemoving(true);
@@ -1400,6 +1461,7 @@ const McfcPortal = () => {
       const { data, error } = await supabase.functions.invoke("corporate-booking", {
         body: {
           travelDate,
+          payer,
           ...(amendRef ? { amendReference: amendRef } : {}),
           cars: cars.map((c) => {
             const stops = c.stops.map((s) => ({
@@ -2487,6 +2549,41 @@ const McfcPortal = () => {
           )}
         </div>
 
+        {/* Asked here rather than left to Accounts weeks later */}
+        <div className="mt-10 border-t pt-6" style={{ borderColor: `${NAVY}22` }}>
+          <p className="text-xs tracking-[0.2em] uppercase mb-3" style={{ color: `${NAVY}99` }}>
+            Invoice to
+          </p>
+          <div className="flex flex-wrap gap-5">
+            {([
+              ["club", "The club"],
+              ["passenger", "The passenger"],
+            ] as const).map(([value, label]) => (
+              <label
+                key={value}
+                className="flex items-center gap-2 text-sm cursor-pointer"
+                style={{ color: NAVY }}
+              >
+                <input
+                  type="radio"
+                  name="payer"
+                  value={value}
+                  checked={payer === value}
+                  onChange={() => setPayer(value)}
+                  className="w-3.5 h-3.5 accent-[#1C2C5B]"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {payer === "passenger" && (
+            <p className="text-xs mt-2" style={{ color: `${NAVY}80` }}>
+              This journey is invoiced to the passenger, not to the club. It is marked that
+              way on the job so Accounts bills it correctly.
+            </p>
+          )}
+        </div>
+
         <div className="mt-10 flex items-center gap-6 flex-wrap">
           <button
             disabled={!canSubmit}
@@ -3131,6 +3228,54 @@ const McfcPortal = () => {
                     <p className="text-xs font-medium text-red-700 mt-2">{newPersonError}</p>
                   )}
                 </div>
+                {/* Handing somebody the desk is giving them everything on it,
+                    so a group-limited assistant cannot do it */}
+                {scopeGroups.length === 0 && (
+                  <div className="border-t p-4" style={{ borderColor: "rgba(28,44,91,0.12)" }}>
+                    <p
+                      className="text-[11px] tracking-[0.18em] uppercase mb-2"
+                      style={{ color: `${NAVY}99` }}
+                    >
+                      Give someone this desk
+                    </p>
+                    <input
+                      placeholder="Their name"
+                      value={deskName}
+                      onChange={(e) => setDeskName(e.target.value)}
+                      maxLength={100}
+                      className={lightInput}
+                      style={lightInputStyle}
+                    />
+                    <input
+                      placeholder="Their work email"
+                      type="email"
+                      value={deskEmail}
+                      onChange={(e) => setDeskEmail(e.target.value)}
+                      maxLength={255}
+                      className={`${lightInput} mt-2`}
+                      style={lightInputStyle}
+                    />
+                    <button
+                      type="button"
+                      disabled={deskInviting || !deskName.trim() || !deskEmail.trim()}
+                      onClick={inviteDeskUser}
+                      className="mt-2 w-full px-4 py-2.5 text-xs tracking-[0.15em] uppercase transition-opacity hover:opacity-70 disabled:opacity-40 border"
+                      style={{ borderColor: NAVY, color: NAVY }}
+                    >
+                      {deskInviting ? "Inviting\u2026" : "Invite"}
+                    </button>
+                    <p className="text-xs mt-2" style={{ color: `${NAVY}80` }}>
+                      They get this desk in full, including booking, amending and inviting. For
+                      somebody who only needs to see their own cars, invite them to the app from
+                      their name instead.
+                    </p>
+                    {deskInviteNote && (
+                      <p className="text-xs font-medium mt-2" style={{ color: NAVY }}>
+                        {deskInviteNote}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="lg:col-span-2">
@@ -3171,6 +3316,33 @@ const McfcPortal = () => {
                       </div>
                       <button
                         type="button"
+                        disabled={
+                          inviting ||
+                          !!selectedPerson.member_user_id ||
+                          selectedPerson.is_group ||
+                          (!personEmail.trim() && !personPhone.trim())
+                        }
+                        onClick={invitePerson}
+                        className="mt-7 shrink-0 underline underline-offset-4 hover:opacity-70 text-[11px] tracking-[0.12em] uppercase disabled:opacity-40 disabled:no-underline"
+                        style={{ color: NAVY }}
+                        title={
+                          selectedPerson.member_user_id
+                            ? "They already have an account"
+                            : selectedPerson.is_group
+                              ? "A party has nobody to invite"
+                              : !personEmail.trim() && !personPhone.trim()
+                                ? "Add a mobile or an email first"
+                                : "Sends them the app. They book and are invoiced themselves."
+                        }
+                      >
+                        {selectedPerson.member_user_id
+                          ? "On the app"
+                          : inviting
+                            ? "Inviting\u2026"
+                            : "Invite to app"}
+                      </button>
+                      <button
+                        type="button"
                         disabled={personRemoving}
                         onClick={removePerson}
                         className="mt-7 shrink-0 underline underline-offset-4 hover:opacity-70 text-[11px] tracking-[0.12em] uppercase text-red-700 disabled:opacity-50"
@@ -3178,6 +3350,11 @@ const McfcPortal = () => {
                         {personRemoving ? "Removing…" : "Remove"}
                       </button>
                     </div>
+                    {inviteNote && (
+                      <p className="text-xs font-medium mb-4" style={{ color: NAVY }}>
+                        {inviteNote}
+                      </p>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
