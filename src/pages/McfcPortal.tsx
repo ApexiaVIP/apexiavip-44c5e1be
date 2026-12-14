@@ -584,6 +584,7 @@ const McfcPortal = () => {
                 notify_sms: r.notify_sms === true,
                 notify_email: r.notify_email === true,
                 notify_target: r.notify_target ?? "passenger",
+                member_user_id: r.member_user_id ?? null,
               }))
           )
         );

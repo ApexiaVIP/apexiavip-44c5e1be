@@ -5,7 +5,7 @@
 --
 -- A desk invites its own squad and staff, and without this the desk cannot
 -- tell who it has already invited, so the same player gets invited twice and
--- the second attempt fails on a duplicate account rather than saying she is
+-- the second attempt fails on a duplicate account rather than saying they are
 -- already on. Nullable, because most people on a desk list never need a login:
 -- the desk books for them and they travel.
 ALTER TABLE public.corporate_passengers
@@ -16,7 +16,7 @@ ALTER TABLE public.corporate_passengers
 -- A club desk books for people whose travel is sometimes the club's and
 -- sometimes their own. That decision is already being made, by Accounts,
 -- after the fact, from what the office remembers: on the men's desk the same
--- passenger has journeys invoiced to the club and journeys invoiced to him,
+-- passenger has journeys invoiced to the club and journeys invoiced to them,
 -- and which is which is settled in an email weeks later. Asking the person who
 -- books it, at the moment they book it, is both earlier and better informed.
 --

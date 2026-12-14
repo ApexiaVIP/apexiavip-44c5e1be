@@ -150,6 +150,62 @@
     user-select: none;
   }
 
+  /*
+   * A folding phone opened out, or a tablet: there is room beside the content
+   * for a proper menu, so the bottom bar becomes a labelled rail down the
+   * right and the page keeps a readable column instead of stretching.
+   *
+   * Width alone is not the test. A phone turned landscape is wider than this
+   * and only a few hundred points tall, and a vertical menu would eat it, so
+   * the height has to be there as well. The folding phone opened is 657 by
+   * 462, which clears both; the same phone closed, and every ordinary phone
+   * either way up, does not and keeps the bar it has today.
+   *
+   * Done here rather than in the component because unfolding the phone is a
+   * resize: CSS has already reflowed by the time a listener would have told
+   * React about it.
+   */
+  @media (min-width: 600px) and (min-height: 420px) {
+    html.native .app-nav {
+      top: 0;
+      left: auto;
+      width: 13rem;
+      border-top: none;
+      border-left: 1px solid hsl(var(--border));
+      padding-bottom: 0;
+      padding-right: env(safe-area-inset-right);
+      display: flex;
+      align-items: center;
+    }
+
+    html.native .app-nav-items {
+      flex-direction: column;
+      width: 100%;
+      gap: 0.25rem;
+      padding: 0 0.5rem;
+    }
+
+    html.native .app-nav-link {
+      flex: none;
+      flex-direction: row;
+      justify-content: flex-start;
+      align-items: center;
+      gap: 0.9rem;
+      padding: 0.95rem 1rem;
+      font-size: 11px;
+    }
+
+    /*
+     * The content keeps clear of the rail rather than sliding under it, and
+     * only when there is a rail. The nav is absent before sign-in, on the
+     * club desk and for a chauffeur, and padding for a menu that is not
+     * there would leave a dead strip down the side of the sign-in screen.
+     */
+    html.native body:has(.app-nav) {
+      padding-right: 13rem;
+    }
+  }
+
   html.native input,
   html.native textarea,
   html.native [contenteditable="true"] {

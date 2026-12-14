@@ -10,8 +10,19 @@ const memberTabs = [
 ];
 
 /**
- * Bottom navigation for the store apps. Only appears once a member is
- * signed in, and never on the website.
+ * Navigation for the store apps. Only appears once a member is signed in,
+ * and never on the website.
+ *
+ * A bar across the bottom on a phone, and a labelled rail down the right on
+ * anything with room beside the content: a folding phone opened out, or a
+ * tablet. Which one it is, is decided in CSS rather than here, so unfolding
+ * the phone reflows the page at once instead of waiting on a resize event
+ * and a re-render. The markup is the same either way; index.css turns the
+ * bar on its side.
+ *
+ * The rail is the better half of the deal for somebody with a lot of entries.
+ * An admin who also drives has five, which is a squeeze along the bottom of a
+ * phone and comfortable down the side of an open one, with the words in full.
  */
 const NativeTabBar = () => {
   const { user, profile, mfaVerified, isAdmin } = useAuth();
@@ -37,20 +48,20 @@ const NativeTabBar = () => {
   return (
     <nav
       aria-label="App navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-md border-t border-border pb-[env(safe-area-inset-bottom)]"
+      className="app-nav fixed bottom-0 left-0 right-0 z-50 bg-background/90 backdrop-blur-md border-t border-border pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="flex">
+      <div className="app-nav-items flex">
         {visible.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) =>
-              `flex-1 flex flex-col items-center gap-1.5 pt-3 pb-2 text-[10px] tracking-[0.2em] uppercase transition-colors duration-300 ${
+              `app-nav-link flex-1 flex flex-col items-center gap-1.5 pt-3 pb-2 text-[10px] tracking-[0.2em] uppercase transition-colors duration-300 ${
                 isActive ? "text-champagne" : "text-smoke"
               }`
             }
           >
-            <Icon className="w-5 h-5" strokeWidth={1.5} />
+            <Icon className="app-nav-icon w-5 h-5 shrink-0" strokeWidth={1.5} />
             {label}
           </NavLink>
         ))}
