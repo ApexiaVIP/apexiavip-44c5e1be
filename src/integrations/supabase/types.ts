@@ -88,6 +88,7 @@ export type Database = {
           notes: string | null
           notified_status: string | null
           passengers: number | null
+          payer: string | null
           phone: string
           pickup: Json | null
           reference: string | null
@@ -139,6 +140,7 @@ export type Database = {
           notes?: string | null
           notified_status?: string | null
           passengers?: number | null
+          payer?: string | null
           phone: string
           pickup?: Json | null
           reference?: string | null
@@ -189,6 +191,7 @@ export type Database = {
           notes?: string | null
           notified_status?: string | null
           passengers?: number | null
+          payer?: string | null
           phone?: string
           pickup?: Json | null
           reference?: string | null
@@ -332,6 +335,7 @@ export type Database = {
           grp: string
           id: string
           is_group: boolean
+          member_user_id: string | null
           name: string
           notify_email: boolean
           notify_sms: boolean
@@ -348,6 +352,7 @@ export type Database = {
           grp: string
           id?: string
           is_group?: boolean
+          member_user_id?: string | null
           name: string
           notify_email?: boolean
           notify_sms?: boolean
@@ -363,6 +368,7 @@ export type Database = {
           grp?: string
           id?: string
           is_group?: boolean
+          member_user_id?: string | null
           name?: string
           notify_email?: boolean
           notify_sms?: boolean
