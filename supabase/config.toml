@@ -48,3 +48,6 @@ verify_jwt = false
 
 [functions.route]
 verify_jwt = false
+
+[functions.concourse-booking]
+verify_jwt = false
