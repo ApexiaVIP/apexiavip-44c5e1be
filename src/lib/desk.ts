@@ -30,6 +30,18 @@ export const invokeDesk = async (body: Record<string, unknown>) => {
 };
 
 /**
+ * The group a new person joins.
+ *
+ * The picker shows the first group it offers when nobody has touched it, so
+ * that is the group the desk believes it is adding to. Submitting the raw
+ * state instead sent an empty group, which the server refuses with "Choose a
+ * group", and a desk that is not limited to one group could not add anybody
+ * at all. What is shown and what is sent have to come from here, both.
+ */
+export const groupToAdd = (chosen: string, offered: string[]) =>
+  chosen || offered[0] || "";
+
+/**
  * What the club calls this desk. The men's desk is the older one and carries
  * the plain name, which is what its users have always seen.
  */

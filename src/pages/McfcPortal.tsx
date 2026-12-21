@@ -38,7 +38,7 @@ import { vehicles as fleet } from "@/data/vehicles";
 import VehicleAmenities from "@/components/VehicleAmenities";
 // The app needs the same desk, and the portal is not in the app, so the
 // call itself lives where both can reach it
-import { invokeDesk, deskLabel as deskLabelFor } from "@/lib/desk";
+import { invokeDesk, deskLabel as deskLabelFor, groupToAdd } from "@/lib/desk";
 
 /**
  * Partner travel desk. Outside: members' unbranded sign-in (SMS code).
@@ -1135,9 +1135,7 @@ const McfcPortal = () => {
     setAddingPerson(true);
     setNewPersonError(null);
     try {
-      const grp =
-        newPersonGroup ||
-        (profile?.corporate_groups?.length === 1 ? profile.corporate_groups[0] : "");
+      const grp = groupToAdd(newPersonGroup, addableGroups);
       const data = await deskInvoke({
         action: "passenger_add",
         name: newPersonName.trim(),
@@ -3190,7 +3188,7 @@ const McfcPortal = () => {
                   />
                   {addableGroups.length > 1 && (
                     <select
-                      value={newPersonGroup || addableGroups[0]}
+                      value={groupToAdd(newPersonGroup, addableGroups)}
                       aria-label="Group"
                       onChange={(e) => setNewPersonGroup(e.target.value)}
                       className="w-full mt-2 h-10 bg-white border rounded-none px-2 text-sm outline-none"
