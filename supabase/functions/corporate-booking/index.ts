@@ -200,32 +200,6 @@ const walkStops = (
   return { manifest, peak, sizes };
 };
 
-/** Best-effort SMS; a failure never blocks a booking. */
-const trySendSms = async (to: string, message: string) => {
-  const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
-  const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-  const from = Deno.env.get("TWILIO_FROM");
-  if (!sid || !authToken || !from || !to) return;
-  try {
-    const params = new URLSearchParams({ To: to, Body: message });
-    params.append(from.startsWith("MG") ? "MessagingServiceSid" : "From", from);
-    const res = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Authorization: `Basic ${btoa(`${sid}:${authToken}`)}`,
-        },
-        body: params.toString(),
-      }
-    );
-    if (!res.ok) console.error("Confirmation SMS failed:", res.status, await res.text());
-  } catch (err) {
-    console.error("Confirmation SMS failed:", err);
-  }
-};
-
 const stopsFallback = (j: { stops: Stop[] }) => j.stops[0]?.address ?? "";
 
 /** "KAM Guests x3" where an entry stands for a party. */
