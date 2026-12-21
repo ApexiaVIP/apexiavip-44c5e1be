@@ -312,6 +312,24 @@ serve(async (req) => {
       ? (profile.corporate_groups as string[])
       : null;
 
+    /**
+     * Whether the caller is one of ours rather than the club's.
+     *
+     * Asked of the database rather than taken from the request, and asked
+     * only once however many times an action wants to know.
+     */
+    let adminAnswer: boolean | null = null;
+    const callerIsAdmin = async () => {
+      if (adminAnswer === null) {
+        const { data } = await supabase.rpc("has_role", {
+          _user_id: userData.user.id,
+          _role: "admin",
+        });
+        adminAnswer = data === true;
+      }
+      return adminAnswer;
+    };
+
     // The portal's desk switch. Operations run more than one desk for the same
     // club, and an admin should not need a second login to work the other one.
     // The role is checked here rather than taken from the request, and the
@@ -319,11 +337,7 @@ serve(async (req) => {
     // booking against a desk that does not exist.
     const requestedDesk = typeof body.desk === "string" ? body.desk.trim() : "";
     if (requestedDesk && requestedDesk !== corporate) {
-      const { data: isAdmin } = await supabase.rpc("has_role", {
-        _user_id: userData.user.id,
-        _role: "admin",
-      });
-      if (!isAdmin) {
+      if (!(await callerIsAdmin())) {
         return json(403, { success: false, error: "That desk is not yours to work" });
       }
       const { data: knownDesk } = await supabase
@@ -456,7 +470,22 @@ serve(async (req) => {
       return json(200, { success: true, id: created?.id });
     }
 
+    /*
+     * Taking somebody off a desk's list stays with Apexia.
+     *
+     * A desk adds its own people freely, and asks us to retire one. Decided
+     * 21 December: a name coming off changes who the club can move, and that
+     * is not a thing to lose to a mis-click on a shared desk login. The
+     * portal only shows the button to us, and this is what makes that true
+     * rather than merely tidy.
+     */
     if (action === "passenger_remove") {
+      if (!(await callerIsAdmin())) {
+        return json(403, {
+          success: false,
+          error: "Ask Apexia to take somebody off the list",
+        });
+      }
       const id = typeof body.id === "string" && body.id ? body.id : "";
       const visible = await scopedPassengers("id");
       if (!id || !visible.some((r) => r.id === id)) {

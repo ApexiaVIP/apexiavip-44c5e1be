@@ -3340,14 +3340,19 @@ const McfcPortal = () => {
                             ? "Inviting\u2026"
                             : "Invite to app"}
                       </button>
-                      <button
-                        type="button"
-                        disabled={personRemoving}
-                        onClick={removePerson}
-                        className="mt-7 shrink-0 underline underline-offset-4 hover:opacity-70 text-[11px] tracking-[0.12em] uppercase text-red-700 disabled:opacity-50"
-                      >
-                        {personRemoving ? "Removing…" : "Remove"}
-                      </button>
+                      {/* A desk adds its own people and asks us to take one
+                          off, so this is ours alone. The server refuses it
+                          from anybody else, button or no button. */}
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={personRemoving}
+                          onClick={removePerson}
+                          className="mt-7 shrink-0 underline underline-offset-4 hover:opacity-70 text-[11px] tracking-[0.12em] uppercase text-red-700 disabled:opacity-50"
+                        >
+                          {personRemoving ? "Removing…" : "Remove"}
+                        </button>
+                      )}
                     </div>
                     {inviteNote && (
                       <p className="text-xs font-medium mb-4" style={{ color: NAVY }}>
