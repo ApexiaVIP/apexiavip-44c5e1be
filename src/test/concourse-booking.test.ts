@@ -110,4 +110,38 @@ describe("the desk booking door", () => {
   it("will not take an unbounded batch", () => {
     expect(src).toMatch(/sent\.length > 50/);
   });
+
+  /*
+   * The desk allocates long after the journey was taken. By then the member's
+   * own booking holds the car they chose and whether it is their own car, and
+   * re-sending the desk's plainer copy of the journey would replace both
+   * without anybody noticing. So an allocation moves the two desk columns and
+   * leaves the journey exactly as the member made it.
+   */
+  it("moves only the desk columns when told only the allocation", () => {
+    expect(src).toContain("one.allocationOnly === true");
+    const branch = src.slice(src.indexOf("one.allocationOnly === true"));
+    const body = branch.slice(0, branch.indexOf("continue;"));
+    expect(body).toContain(".update(await allocationFor(one, reference))");
+    expect(body).toContain('.eq("reference", reference)');
+    expect(body).not.toContain("upsert");
+    expect(body).not.toContain("vehicle");
+    expect(body).not.toContain("journey_type");
+    expect(body).not.toContain("notes");
+  });
+
+  it("says so rather than passing over a journey it does not hold", () => {
+    expect(src).toContain("No such journey on the platform");
+  });
+
+  it("still reports an unreachable chauffeur on an allocation, which is the point of it", () => {
+    const branch = src.slice(src.indexOf("one.allocationOnly === true"));
+    const body = branch.slice(0, branch.indexOf("continue;"));
+    expect(body).toContain("allocationFor(one, reference)");
+    expect(src).toMatch(/const allocationFor = async[\s\S]*?unreachable\.push/);
+  });
+
+  it("never touches Dispatch's own answer about who is driving", () => {
+    expect(src).not.toMatch(/(?<!desk_)driver_id:/);
+  });
 });

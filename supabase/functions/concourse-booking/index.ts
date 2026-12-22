@@ -53,6 +53,7 @@ const sameKey = (given: string, wanted: string) => {
 interface Incoming {
   reference?: unknown;
   cancelled?: unknown;
+  allocationOnly?: unknown;
   name?: unknown;
   phone?: unknown;
   email?: unknown;
@@ -161,6 +162,33 @@ serve(async (req) => {
    */
   const unreachable: { reference: string; name: string }[] = [];
 
+  /**
+   * Who the desk has put on it, kept apart from driver_id.
+   *
+   * driver_id is Dispatch's answer and is never touched here. This is the
+   * desk's, and a chauffeur's day is Dispatch's jobs plus the desk's jobs
+   * that Dispatch has said nothing about. So the two can allocate at once
+   * without fighting, Dispatch wins while the office still works it, and
+   * the day Dispatch is switched off this simply stands on its own.
+   *
+   * The name is kept whether or not the number is recognised, because a
+   * chauffeur the platform has no account for is still who the office sent
+   * and the office should be able to see that on the job.
+   */
+  const allocationFor = async (one: Incoming, reference: string) => {
+    const named = text(one.driverMobile, 40);
+    const mine = named ? await chauffeurFor(named) : null;
+    if (named && !mine) {
+      const who = text(one.driverName, 120);
+      console.error("Desk named a chauffeur this platform cannot reach", reference, who);
+      unreachable.push({ reference, name: who || named });
+    }
+    return {
+      desk_driver_id: mine?.id ?? null,
+      desk_driver_name: text(one.driverName, 120) || mine?.name || null,
+    };
+  };
+
   for (const one of sent) {
     const reference = text(one.reference, 64);
     if (!reference) {
@@ -181,6 +209,39 @@ serve(async (req) => {
       if (error) {
         console.error("Could not stand down", reference, error.message);
         refused.push({ reference, why: error.message });
+      } else {
+        written.push(reference);
+      }
+      continue;
+    }
+
+    /**
+     * Only who is driving changed.
+     *
+     * The office allocates a chauffeur long after the journey was taken, and
+     * at that moment the journey itself has not changed: re-sending the whole
+     * row would overwrite a member's own booking with the desk's plainer copy
+     * of it, turning the car they chose into a class name and a chauffeur only
+     * hire into an ordinary one. So an allocation moves the two desk columns
+     * and touches nothing else.
+     *
+     * A reference the platform has never heard of is said back rather than
+     * passed over. A silent nothing here is a chauffeur who was allocated and
+     * whose phone stays empty, which is the whole failure this link exists to
+     * prevent.
+     */
+    if (one.allocationOnly === true) {
+      const { data, error } = await admin
+        .from("bookings")
+        .update(await allocationFor(one, reference))
+        .eq("reference", reference)
+        .select("reference");
+      if (error) {
+        console.error("Could not record the desk allocation", reference, error.message);
+        refused.push({ reference, why: error.message });
+      } else if ((data ?? []).length === 0) {
+        console.error("Allocated a chauffeur to a journey the platform does not hold", reference);
+        refused.push({ reference, why: "No such journey on the platform" });
       } else {
         written.push(reference);
       }
@@ -224,30 +285,7 @@ serve(async (req) => {
       status: "Confirmed",
     };
 
-    /**
-     * Who the desk has put on it, kept apart from driver_id.
-     *
-     * driver_id is Dispatch's answer and is never touched here. This is the
-     * desk's, and a chauffeur's day is Dispatch's jobs plus the desk's jobs
-     * that Dispatch has said nothing about. So the two can allocate at once
-     * without fighting, Dispatch wins while the office still works it, and
-     * the day Dispatch is switched off this simply stands on its own.
-     *
-     * The name is kept whether or not the number is recognised, because a
-     * chauffeur the platform has no account for is still who the office sent
-     * and the office should be able to see that on the job.
-     */
-    const named = text(one.driverMobile, 40);
-    const mine = named ? await chauffeurFor(named) : null;
-    if (named && !mine) {
-      const who = text(one.driverName, 120);
-      console.error("Desk named a chauffeur this platform cannot reach", reference, who);
-      unreachable.push({ reference, name: who || named });
-    }
-    const allocation = {
-      desk_driver_id: mine?.id ?? null,
-      desk_driver_name: text(one.driverName, 120) || mine?.name || null,
-    };
+    const allocation = await allocationFor(one, reference);
 
     /**
      * On the reference, so the desk amending a journey moves the one row
