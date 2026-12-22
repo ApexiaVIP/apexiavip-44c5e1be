@@ -102,6 +102,11 @@ describe("the desk booking door", () => {
     expect(src).not.toContain('"S-Class"');
   });
 
+  it("says back which chauffeurs it could not reach, rather than only logging it", () => {
+    expect(src).toContain("unreachable.push({ reference, name: who || named })");
+    expect(src).toMatch(/refused,\s*\n\s*unreachable,/);
+  });
+
   it("will not take an unbounded batch", () => {
     expect(src).toMatch(/sent\.length > 50/);
   });

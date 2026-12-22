@@ -151,6 +151,15 @@ serve(async (req) => {
 
   const written: string[] = [];
   const refused: { reference: string; why: string }[] = [];
+  /**
+   * Named by the desk, and not reachable from here.
+   *
+   * Said back rather than only logged, because this is the quiet failure in
+   * the whole arrangement: the office sees a chauffeur's name against a job,
+   * the chauffeur's phone shows nothing, and nobody finds out until the car
+   * does not arrive. Concourse can put it in front of the person who typed it.
+   */
+  const unreachable: { reference: string; name: string }[] = [];
 
   for (const one of sent) {
     const reference = text(one.reference, 64);
@@ -231,7 +240,9 @@ serve(async (req) => {
     const named = text(one.driverMobile, 40);
     const mine = named ? await chauffeurFor(named) : null;
     if (named && !mine) {
-      console.error("Desk named a chauffeur this platform cannot reach", reference, text(one.driverName, 120));
+      const who = text(one.driverName, 120);
+      console.error("Desk named a chauffeur this platform cannot reach", reference, who);
+      unreachable.push({ reference, name: who || named });
     }
     const allocation = {
       desk_driver_id: mine?.id ?? null,
@@ -270,5 +281,6 @@ serve(async (req) => {
     success: refused.length === 0,
     written,
     refused,
+    unreachable,
   });
 });
