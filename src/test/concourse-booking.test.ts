@@ -62,7 +62,30 @@ describe("the desk booking door", () => {
   });
 
   it("never writes driver_id, because who is driving is Dispatch's answer", () => {
-    expect(src).not.toContain("driver_id");
+    // desk_driver_id ends in driver_id, and it is the whole point of this
+    // change, so the test has to tell the two columns apart rather than
+    // matching on the part they have in common.
+    expect(src).not.toMatch(/(?<!desk_)driver_id/);
+  });
+
+  it("writes the desk's own allocation instead", () => {
+    expect(src).toContain("desk_driver_id:");
+    expect(src).toContain("desk_driver_name:");
+  });
+
+  it("matches a chauffeur the same way Dispatch's allocations are matched", () => {
+    expect(src).toMatch(/import \{ phoneKey \} from "\.\.\/_shared\/chauffeurMatch\.ts"/);
+    expect(src).not.toMatch(/const phoneKey|function phoneKey/);
+  });
+
+  it("will not guess between two chauffeurs sharing a number", () => {
+    expect(src).toMatch(/shared\.add\(k\)/);
+    expect(src).toMatch(/for \(const k of shared\) chauffeursByNumber\.delete\(k\)/);
+  });
+
+  it("still writes the journey when the allocation columns are not there yet", () => {
+    expect(src).toMatch(/upsert\(row, \{ onConflict: "reference" \}\)/);
+    expect(src).toContain("Wrote the booking without the desk allocation");
   });
 
   it("stands a journey down by status and does not delete the row", () => {

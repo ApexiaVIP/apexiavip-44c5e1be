@@ -7,7 +7,7 @@
  * nobody looks exactly like a job nobody has been given yet.
  */
 import { describe, it, expect } from "vitest";
-import { matchChauffeurs, phoneKey } from "../../supabase/functions/_shared/chauffeurMatch.ts";
+import { belongsTo, matchChauffeurs, phoneKey } from "../../supabase/functions/_shared/chauffeurMatch.ts";
 
 const JIMMY = { id: "jimmy", full_name: "Jimmy Acton", phone: "07700 900123" };
 const SAM = { id: "sam", full_name: "Sam Reid", phone: "+447700900456" };
@@ -125,5 +125,62 @@ describe("matchChauffeurs", () => {
       held([["A1", null], ["A2", null], ["A3", null]])
     );
     expect(claims.map((c) => c.driver_id)).toEqual(["jimmy", "jimmy", "sam"]);
+  });
+});
+
+/**
+ * Which of two systems a job belongs to.
+ *
+ * The Concourse desk and Dispatch can both put a chauffeur on a job, and for
+ * as long as the office works Dispatch they will both do it. This is the rule
+ * that stops that being a mess, so it is worth being exact about: getting it
+ * wrong does not raise anything, it sends the wrong car, or no car.
+ */
+describe("whose job it is", () => {
+  const me = "me-uuid";
+  const them = "them-uuid";
+
+  it("is mine when Dispatch has given it to me", () => {
+    expect(belongsTo({ driver_id: me, desk_driver_id: null }, me)).toBe(true);
+  });
+
+  it("is mine when the desk has given it to me and Dispatch has said nothing", () => {
+    expect(belongsTo({ driver_id: null, desk_driver_id: me }, me)).toBe(true);
+  });
+
+  it("is not mine when Dispatch has given it to somebody else", () => {
+    expect(belongsTo({ driver_id: them, desk_driver_id: null }, me)).toBe(false);
+  });
+
+  it("is not mine when the desk has given it to somebody else", () => {
+    expect(belongsTo({ driver_id: null, desk_driver_id: them }, me)).toBe(false);
+  });
+
+  /**
+   * The one that matters. The office moving a job to another car in Dispatch
+   * must take it off the first chauffeur's phone, whatever the desk said
+   * earlier, because being the last to know is how two cars turn up or none.
+   */
+  it("follows Dispatch when the two disagree, both ways round", () => {
+    expect(belongsTo({ driver_id: them, desk_driver_id: me }, me)).toBe(false);
+    expect(belongsTo({ driver_id: me, desk_driver_id: them }, me)).toBe(true);
+  });
+
+  it("belongs to nobody when neither has said", () => {
+    expect(belongsTo({ driver_id: null, desk_driver_id: null }, me)).toBe(false);
+  });
+
+  it("is not mine when there is no job at all", () => {
+    expect(belongsTo(null, me)).toBe(false);
+    expect(belongsTo(undefined, me)).toBe(false);
+  });
+
+  /**
+   * Before the migration lands the column is simply absent from a row, and an
+   * absent column must not read as a match.
+   */
+  it("copes with a row written before the desk column existed", () => {
+    expect(belongsTo({ driver_id: me }, me)).toBe(true);
+    expect(belongsTo({ driver_id: null }, me)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { phoneKey } from "../_shared/chauffeurMatch.ts";
 
 /**
  * The desk's own bookings, so a chauffeur can see them.
@@ -67,6 +68,8 @@ interface Incoming {
   dropoff?: unknown;
   via?: unknown;
   corporate?: unknown;
+  driverMobile?: unknown;
+  driverName?: unknown;
 }
 
 const text = (v: unknown, max = 500) =>
@@ -110,6 +113,41 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_URL") ?? "",
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
   );
+
+  /**
+   * Which of our chauffeur accounts a number belongs to.
+   *
+   * The same rule Dispatch's own allocations are matched by, from
+   * _shared/chauffeurMatch.ts, because a chauffeur must not be a different
+   * person depending on which system named them. Read once however many
+   * bookings are in the request, and not at all when none of them names
+   * anybody.
+   *
+   * A number on two profiles is somebody's typing mistake, and guessing
+   * between them would put a passenger in front of the wrong car, so neither
+   * is used.
+   */
+  let chauffeursByNumber: Map<string, { id: string; name: string | null }> | null = null;
+  const chauffeurFor = async (mobile: string) => {
+    const key = phoneKey(mobile);
+    if (!key) return null;
+    if (chauffeursByNumber === null) {
+      chauffeursByNumber = new Map();
+      const shared = new Set<string>();
+      const { data } = await admin
+        .from("profiles")
+        .select("id, full_name, phone")
+        .eq("is_driver", true);
+      for (const person of (data ?? []) as { id: string; full_name: string | null; phone: string | null }[]) {
+        const k = phoneKey(person.phone);
+        if (!k) continue;
+        if (chauffeursByNumber.has(k)) shared.add(k);
+        chauffeursByNumber.set(k, { id: person.id, name: person.full_name });
+      }
+      for (const k of shared) chauffeursByNumber.delete(k);
+    }
+    return chauffeursByNumber.get(key) ?? null;
+  };
 
   const written: string[] = [];
   const refused: { reference: string; why: string }[] = [];
@@ -178,14 +216,48 @@ serve(async (req) => {
     };
 
     /**
+     * Who the desk has put on it, kept apart from driver_id.
+     *
+     * driver_id is Dispatch's answer and is never touched here. This is the
+     * desk's, and a chauffeur's day is Dispatch's jobs plus the desk's jobs
+     * that Dispatch has said nothing about. So the two can allocate at once
+     * without fighting, Dispatch wins while the office still works it, and
+     * the day Dispatch is switched off this simply stands on its own.
+     *
+     * The name is kept whether or not the number is recognised, because a
+     * chauffeur the platform has no account for is still who the office sent
+     * and the office should be able to see that on the job.
+     */
+    const named = text(one.driverMobile, 40);
+    const mine = named ? await chauffeurFor(named) : null;
+    if (named && !mine) {
+      console.error("Desk named a chauffeur this platform cannot reach", reference, text(one.driverName, 120));
+    }
+    const allocation = {
+      desk_driver_id: mine?.id ?? null,
+      desk_driver_name: text(one.driverName, 120) || mine?.name || null,
+    };
+
+    /**
      * On the reference, so the desk amending a journey moves the one row
      * rather than leaving a stale copy beside it. driver_id is never written
      * here: who is driving is still Dispatch's answer, and overwriting it
      * would take a job off a chauffeur who already has it.
      */
-    const { error } = await admin
-      .from("bookings")
-      .upsert(row, { onConflict: "reference" });
+    /*
+     * The allocation columns arrive with their migration, which can land
+     * after this function does. Naming a column that is not there fails the
+     * whole write, which would take the booking down with it, so the journey
+     * goes either way and only the allocation waits.
+     */
+    let error = (await admin.from("bookings").upsert({ ...row, ...allocation }, { onConflict: "reference" })).error;
+    if (error) {
+      const retry = await admin.from("bookings").upsert(row, { onConflict: "reference" });
+      if (!retry.error) {
+        console.error("Wrote the booking without the desk allocation", reference, error.message);
+        error = null;
+      }
+    }
     if (error) {
       console.error("Could not write the desk booking", reference, error.message);
       refused.push({ reference, why: error.message });

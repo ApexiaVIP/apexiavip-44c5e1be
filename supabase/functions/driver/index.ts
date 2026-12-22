@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { followLink, recipientsFor, trySendSms, ukWhen } from "../_shared/notify.ts";
 import { transferAuth, statusTransferUrl } from "../_shared/dispatch.ts";
 import { upAndRunningNotice } from "../_shared/callOn.ts";
-import { phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
+import { belongsTo, phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
 import { claimForChauffeurs } from "../_shared/claimChauffeur.ts";
 import { minutesOnDuty, type Shift } from "../_shared/hours.ts";
 import { ukMonth, ukMonthEnd, ukMonthStart } from "../_shared/ukTime.ts";
@@ -206,10 +206,10 @@ Deno.serve(async (req) => {
       // Only the chauffeur the job belongs to may move it on
       const { data: job } = await admin
         .from("bookings")
-        .select("reference, driver_id, driver_moment, corporate, user_id, name, phone, collection_at, vehicle")
+        .select("reference, driver_id, desk_driver_id, driver_moment, corporate, user_id, name, phone, collection_at, vehicle")
         .eq("reference", reference)
         .maybeSingle();
-      if (!job || job.driver_id !== user.id) {
+      if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
 
@@ -365,10 +365,10 @@ Deno.serve(async (req) => {
         if (!reference) return json(400, { error: "Which job?" });
         const { data: job } = await admin
           .from("bookings")
-          .select("reference, driver_id")
+          .select("reference, driver_id, desk_driver_id")
           .eq("reference", reference)
           .maybeSingle();
-        if (!job || job.driver_id !== user.id) {
+        if (!belongsTo(job, user.id)) {
           return json(403, { error: "That job is not assigned to you" });
         }
         const { error } = await admin.from("booking_waypoints").insert({
@@ -520,10 +520,10 @@ Deno.serve(async (req) => {
       // Only the chauffeur the job belongs to, and only while it is running
       const { data: job } = await admin
         .from("bookings")
-        .select("reference, driver_id, driver_status")
+        .select("reference, driver_id, desk_driver_id, driver_status")
         .eq("reference", reference)
         .maybeSingle();
-      if (!job || job.driver_id !== user.id) {
+      if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
       if (job.driver_status === "clear") {
@@ -605,10 +605,10 @@ Deno.serve(async (req) => {
 
       const { data: job } = await admin
         .from("bookings")
-        .select("reference, driver_id, driver_status, driver_status_at, job_report_sent_at")
+        .select("reference, driver_id, desk_driver_id, driver_status, driver_status_at, job_report_sent_at")
         .eq("reference", reference)
         .maybeSingle();
-      if (!job || job.driver_id !== user.id) {
+      if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
       if (job.driver_status !== "clear") {
@@ -800,18 +800,43 @@ Deno.serve(async (req) => {
       driver_status_at?: string | null;
       [column: string]: unknown;
     }
-    const day = (select: string) =>
+    const day = (select: string, whose: string) =>
       admin
         .from("bookings")
         .select(select)
-        .eq("driver_id", user.id)
+        .or(whose)
         .not("status", "in", '("Cancelled","Failed")')
         .order("collection_at", { nullsFirst: false })
         .returns<DayRow[]>();
-    let { data: assigned, error: dayError } = await day(
-      `${columns}, called_on_2h_at, called_on_1h_at, chauffeur_ack_at, chauffeur_ack`
-    );
-    if (dayError) ({ data: assigned } = await day(columns));
+
+    /**
+     * Dispatch's jobs for this chauffeur, and the desk's where Dispatch has
+     * named nobody. The same rule as belongsTo, said in the database's words
+     * because the day is a query rather than a check.
+     */
+    const withDesk =
+      `driver_id.eq.${user.id},and(driver_id.is.null,desk_driver_id.eq.${user.id})`;
+    const dispatchOnly = `driver_id.eq.${user.id}`;
+
+    /*
+     * Both the call on columns and the desk allocation arrive with migrations
+     * that can land after this function does, and naming a column that is not
+     * there fails the whole select. So the day is asked for in order of how
+     * much it would like to know, and the first answer that comes back is the
+     * one used: asking for less is better than a chauffeur opening an empty
+     * screen on a morning they have work.
+     */
+    const full = `${columns}, called_on_2h_at, called_on_1h_at, chauffeur_ack_at, chauffeur_ack`;
+    let assigned: DayRow[] | null = null;
+    for (const [select, whose] of [
+      [full, withDesk], [columns, withDesk], [full, dispatchOnly], [columns, dispatchOnly],
+    ] as [string, string][]) {
+      const got = await day(select, whose);
+      if (!got.error) {
+        assigned = got.data;
+        break;
+      }
+    }
 
     const jobs = (assigned ?? [])
       .filter((b) => {

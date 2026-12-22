@@ -114,3 +114,25 @@ export const matchChauffeurs = (
 
   return { claims, unreachable };
 };
+
+/**
+ * Whether a job is this chauffeur's.
+ *
+ * Two systems can put a chauffeur on a job. driver_id is Dispatch's answer,
+ * written by matchChauffeurs above. desk_driver_id is the Concourse desk's,
+ * and it is a separate column so that the two never overwrite each other.
+ *
+ * Dispatch wins wherever it has an answer, which is the rule the rest of this
+ * platform already follows while the office is still allocating there. The
+ * desk's answer stands only where Dispatch has given none, which is every
+ * short notice job Dever refuses on its own lead time rule, and will be every
+ * job once Dispatch is switched off.
+ *
+ * Used for the day and for every action on a job, together, because a job a
+ * chauffeur can see must also be one they can start, move and report on.
+ */
+export const belongsTo = (
+  job: { driver_id?: string | null; desk_driver_id?: string | null } | null | undefined,
+  userId: string,
+): boolean =>
+  !!job && (job.driver_id === userId || (!job.driver_id && job.desk_driver_id === userId));
