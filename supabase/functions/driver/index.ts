@@ -3,6 +3,7 @@ import { followLink, recipientsFor, trySendSms, ukWhen } from "../_shared/notify
 import { transferAuth, statusTransferUrl } from "../_shared/dispatch.ts";
 import { upAndRunningNotice } from "../_shared/callOn.ts";
 import { belongsTo, phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
+import { concourseBase, transferAuth } from "../_shared/dispatch.ts";
 import { claimForChauffeurs } from "../_shared/claimChauffeur.ts";
 import { minutesOnDuty, type Shift } from "../_shared/hours.ts";
 import { ukMonth, ukMonthEnd, ukMonthStart } from "../_shared/ukTime.ts";
@@ -664,6 +665,64 @@ Deno.serve(async (req) => {
         .gte("recorded_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
       if (error) throw error;
       return json(200, { success: true });
+    }
+
+    // --- Sending their own paperwork in ---
+    //
+    // A renewed badge used to reach the office as a photograph in somebody's
+    // messages, which meant a person in the office had to notice it, save it
+    // and file it. Here it goes straight onto their chauffeur record, where
+    // the expiry that decides whether they can be given work already lives.
+    //
+    // The picture is shrunk on the phone before it gets here. This is only
+    // the carrier: the transfer key is a server secret and the chauffeur's
+    // own phone never sees it.
+    if (action === "document_send") {
+      const base = concourseBase();
+      if (!base) {
+        return json(503, { error: "The office has not switched this on yet" });
+      }
+
+      const kind = typeof body.kind === "string" ? body.kind.trim().slice(0, 80) : "";
+      if (!kind) return json(400, { error: "Say what the document is" });
+
+      const file = typeof body.file === "string" ? body.file : "";
+      if (!file) return json(400, { error: "No photograph was attached" });
+
+      // Their own number is how Concourse finds their record, and it comes
+      // from the profile we have already authenticated, never from the body:
+      // a number sent up from the app would let anyone file a document
+      // against anybody.
+      if (!phoneKey(profile.phone as string)) {
+        return json(400, { error: "Your profile has no mobile number the office can match" });
+      }
+
+      const reply = await fetch(`${base}/api/driver-document`, {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${transferAuth(DISPATCH_TRANSFER_API_KEY, DISPATCH_TRANSFER_REFERENCE)}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          phone: profile.phone,
+          kind,
+          reference: typeof body.reference === "string" ? body.reference.trim().slice(0, 80) : "",
+          expiresOn: typeof body.expiresOn === "string" ? body.expiresOn.trim() : "",
+          fileName: typeof body.fileName === "string" ? body.fileName.slice(0, 120) : "document.jpg",
+          fileMime: typeof body.fileMime === "string" ? body.fileMime : "image/jpeg",
+          file,
+        }),
+      });
+
+      const answer = await reply.json().catch(() => ({}));
+      if (!reply.ok) {
+        console.error("document upload refused", reply.status, answer);
+        return json(reply.status === 413 ? 413 : 502, {
+          error: typeof answer.message === "string" ? answer.message : "The office could not take that",
+        });
+      }
+
+      return json(200, { success: true, kind, replaced: answer.replaced === true });
     }
 
     // --- The chauffeur's day ---

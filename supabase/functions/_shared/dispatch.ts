@@ -50,3 +50,28 @@ export const bookingTransferUrl = (reference: string) =>
 /** Asking what has become of bookings we have already sent. */
 export const statusTransferUrl = (reference: string) =>
   transferUrl(reference, "CheckBookingStatus=true");
+
+/**
+ * Where Concourse is, when the desk has been moved onto it.
+ *
+ * Some things only Concourse can take: a chauffeur's own paperwork has no
+ * equivalent on Dever's transfer API, and posting a photograph of somebody's
+ * badge at an address that has no route for it would be worse than refusing.
+ * So this answers only once DISPATCH_BASE_URL has actually been pointed
+ * somewhere, and null while the platform is still talking to Dever, which
+ * lets the caller say "not switched on yet" rather than fail obscurely.
+ */
+export const concourseBase = (): string | null => {
+  const chosen = (Deno.env.get("DISPATCH_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+  if (!chosen) return null;
+  // A secret can be set to anything, so a value that is not an address at all
+  // is treated as not set rather than thrown at the chauffeur.
+  let host: string;
+  try {
+    host = new URL(chosen).hostname;
+  } catch {
+    return null;
+  }
+  if (/deversoftware\.com$/i.test(host)) return null;
+  return chosen;
+};

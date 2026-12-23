@@ -45,6 +45,7 @@ import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
 import MonthHours from "@/components/MonthHours";
 import type { PlaceSuggestion } from "@/lib/mfa";
+import { DriverPaperwork } from "@/components/driver/DriverPaperwork";
 
 type Step = "en_route" | "arrived" | "pob" | "waiting" | "clear";
 
@@ -1354,6 +1355,11 @@ const Driver = () => {
           )}
             </>
           )}
+
+          {/* Their own paperwork, which the office holds and acts on. Put away
+              while a job is running: nothing on this screen should compete
+              with the job in front of them. */}
+          {!onTheJob && <DriverPaperwork send={callDriver} />}
 
           {/*
             Which build this is.
