@@ -1,9 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { followLink, recipientsFor, trySendSms, ukWhen } from "../_shared/notify.ts";
-import { transferAuth, statusTransferUrl } from "../_shared/dispatch.ts";
+import { concourseBase, statusTransferUrl, transferAuth } from "../_shared/dispatch.ts";
 import { upAndRunningNotice } from "../_shared/callOn.ts";
 import { belongsTo, phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
-import { concourseBase, transferAuth } from "../_shared/dispatch.ts";
 import { claimForChauffeurs } from "../_shared/claimChauffeur.ts";
 import { minutesOnDuty, type Shift } from "../_shared/hours.ts";
 import { ukMonth, ukMonthEnd, ukMonthStart } from "../_shared/ukTime.ts";
