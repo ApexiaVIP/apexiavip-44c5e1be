@@ -1270,8 +1270,9 @@ const Driver = () => {
                 <div className="border border-border p-8 text-center">
                   <p className="text-foreground text-sm mb-2">No jobs assigned to you</p>
                   <p className="text-smoke text-xs font-light leading-relaxed max-w-sm mx-auto">
-                    Jobs appear here once the office assigns you in Dispatch. If you are expecting
-                    one, check with them that your mobile number matches the one they hold.
+                    Nothing has been sent to your phone yet. Not every job reaches the app:
+                    anything booked straight into Dispatch still comes to you the usual way, so
+                    check with the office for today's run.
                   </p>
                 </div>
               )}
