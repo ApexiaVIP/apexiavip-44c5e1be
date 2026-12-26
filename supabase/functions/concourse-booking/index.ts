@@ -281,8 +281,17 @@ serve(async (req) => {
       via: Array.isArray(one.via)
         ? (one.via as unknown[]).map(place).filter(Boolean)
         : null,
-      corporate: text(one.corporate, 40) || null,
       status: "Confirmed",
+      /*
+       * The club desk, only when the desk sending this has one to give.
+       *
+       * Written as an absent key rather than a null, because this is an
+       * upsert: a job the club typed into its own day sheet carries a desk
+       * already, and a later copy of the same journey arriving from the
+       * office with nothing to say about it would otherwise quietly clear
+       * the tag and take the job off the screen they are watching.
+       */
+      ...(text(one.corporate, 40) ? { corporate: text(one.corporate, 40) } : {}),
     };
 
     const allocation = await allocationFor(one, reference);
