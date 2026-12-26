@@ -111,6 +111,25 @@ const DISCOVER_BEHIND_HOURS = 12;
 const DISCOVER_AHEAD_HOURS = 48;
 
 /**
+ * How far back a job can sit and still belong on today's screen.
+ *
+ * A job only leaves the screen once it is cleared, and a chauffeur who
+ * finishes without tapping clear leaves it there for good. Nothing used to
+ * bound this, so on 26 December 2026 a job from 21 October was still at the
+ * top of a chauffeur's day, stuck part way through, with that morning's work
+ * pushed down behind it. He could not shift it himself: there is no way to
+ * clear somebody else's forgotten job from a phone.
+ *
+ * So the day is what is in front of a chauffeur, not everything they have
+ * ever been given. The same twelve hours Dispatch is asked about, because a
+ * collection that old is the oldest thing that can still be in progress: an
+ * overnight airport run started at eleven is ten hours old by nine. Anything
+ * older was somebody's yesterday and is the office's to sort out, not a
+ * chauffeur's to look at while driving.
+ */
+const DAY_BEHIND_HOURS = DISCOVER_BEHIND_HOURS;
+
+/**
  * How far ahead a chauffeur can see their own diary while off duty. A week,
  * because the request that prompted it was about preparing for a named
  * passenger the day before, and because a chauffeur with Saturday 6am on
@@ -858,12 +877,16 @@ Deno.serve(async (req) => {
       driver_status_at?: string | null;
       [column: string]: unknown;
     }
+    // Today's work, not the whole history. Without this a job nobody ever
+    // cleared stays on the screen for ever, and sorts above the real day.
+    const dayFrom = new Date(Date.now() - DAY_BEHIND_HOURS * 3600 * 1000).toISOString();
     const day = (select: string, whose: string) =>
       admin
         .from("bookings")
         .select(select)
         .or(whose)
         .not("status", "in", '("Cancelled","Failed")')
+        .gte("collection_at", dayFrom)
         .order("collection_at", { nullsFirst: false })
         .returns<DayRow[]>();
 
