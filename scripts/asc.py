@@ -14,6 +14,9 @@ Set up once:
 Usage:
   python3 scripts/asc.py builds           recent builds and their state
   python3 scripts/asc.py versions         app store versions and theirs
+  python3 scripts/asc.py submit 2.9 29 ios/release-notes/2.9.txt
+                                        make the version, set the notes,
+                                        attach the build, send it to review
 """
 import json, sys, time, urllib.request, urllib.error
 from datetime import datetime
@@ -124,6 +127,192 @@ def versions() -> None:
         print(f"{a.get('versionString'):<10} {a.get('appStoreState')}")
 
 
+def send(path: str, method: str, body: dict) -> dict:
+    req = urllib.request.Request(
+        f"https://api.appstoreconnect.apple.com/v1/{path}",
+        data=json.dumps(body).encode(),
+        method=method,
+        headers={
+            "Authorization": f"Bearer {token()}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:600]
+        die(f"App Store Connect refused that ({e.code}).", detail)
+
+
+# Apple only lets a version be edited while it is waiting to go out or has come
+# back. Any other state means a submission is already in their queue, and
+# changing it from here would either fail or quietly pull it out of review.
+EDITABLE = {
+    "PREPARE_FOR_SUBMISSION",
+    "DEVELOPER_REJECTED",
+    "REJECTED",
+    "METADATA_REJECTED",
+    "INVALID_BINARY",
+}
+
+
+def submit(version_string: str, build_number: str, notes_path: str) -> None:
+    """
+    Put a build in front of Apple.
+
+    Uploading is not releasing. An upload only reaches TestFlight; the App
+    Store also needs a version record, the notes, the build attached to it and
+    a submission. That was four screens of clicking, and it was easy to stop
+    after the upload believing the job was done. Every step here looks for what
+    is already there before it makes anything, so running it twice is safe and
+    a run that fails halfway can simply be run again.
+    """
+    app = app_id()
+    notes = Path(notes_path).read_text().strip()
+    if not notes:
+        die(f"{notes_path} is empty.", "Apple shows these notes to every customer.")
+
+    existing = [
+        v
+        for v in get(f"apps/{app}/appStoreVersions?limit=20").get("data", [])
+        if v["attributes"]["versionString"] == version_string
+    ]
+    if existing:
+        version = existing[0]
+        state = version["attributes"]["appStoreState"]
+        if state not in EDITABLE:
+            die(f"Version {version_string} is {state}.", "It is already with Apple.")
+        print(f"{version_string} already existed, {state}")
+    else:
+        version = send(
+            "appStoreVersions",
+            "POST",
+            {
+                "data": {
+                    "type": "appStoreVersions",
+                    "attributes": {
+                        "platform": "IOS",
+                        "versionString": version_string,
+                        # Goes live the moment Apple clears it. A chauffeur
+                        # waiting on a fix should not also wait on somebody
+                        # remembering to press a button.
+                        "releaseType": "AFTER_APPROVAL",
+                    },
+                    "relationships": {"app": {"data": {"type": "apps", "id": app}}},
+                }
+            },
+        )["data"]
+        print(f"created version {version_string}")
+    vid = version["id"]
+
+    # Written in whatever language the listing itself is in, so the notes are
+    # never filed against a locale nobody reads.
+    locale = get(f"apps/{app}")["data"]["attributes"]["primaryLocale"]
+    mine = [
+        loc
+        for loc in get(f"appStoreVersions/{vid}/appStoreVersionLocalizations").get("data", [])
+        if loc["attributes"]["locale"] == locale
+    ]
+    if mine:
+        send(
+            f"appStoreVersionLocalizations/{mine[0]['id']}",
+            "PATCH",
+            {
+                "data": {
+                    "type": "appStoreVersionLocalizations",
+                    "id": mine[0]["id"],
+                    "attributes": {"whatsNew": notes},
+                }
+            },
+        )
+    else:
+        send(
+            "appStoreVersionLocalizations",
+            "POST",
+            {
+                "data": {
+                    "type": "appStoreVersionLocalizations",
+                    "attributes": {"locale": locale, "whatsNew": notes},
+                    "relationships": {
+                        "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}
+                    },
+                }
+            },
+        )
+    print(f"notes set in {locale}")
+
+    wanted = [
+        b
+        for b in get(f"builds?filter[app]={app}&limit=20&sort=-uploadedDate").get("data", [])
+        if b["attributes"]["version"] == str(build_number)
+    ]
+    if not wanted:
+        die(f"Apple has no build {build_number}.", "Has the upload finished?")
+    processing = wanted[0]["attributes"]["processingState"]
+    if processing != "VALID":
+        die(f"Build {build_number} is {processing}, not VALID.")
+    send(
+        f"appStoreVersions/{vid}/relationships/build",
+        "PATCH",
+        {"data": {"type": "builds", "id": wanted[0]["id"]}},
+    )
+    print(f"build {build_number} attached")
+
+    waiting = [
+        s
+        for s in get(f"reviewSubmissions?filter[app]={app}&limit=10").get("data", [])
+        if s["attributes"]["state"] == "READY_FOR_REVIEW"
+    ]
+    if waiting:
+        sid = waiting[0]["id"]
+        print("adding to the submission already open")
+    else:
+        sid = send(
+            "reviewSubmissions",
+            "POST",
+            {
+                "data": {
+                    "type": "reviewSubmissions",
+                    "attributes": {"platform": "IOS"},
+                    "relationships": {"app": {"data": {"type": "apps", "id": app}}},
+                }
+            },
+        )["data"]["id"]
+    if not get(f"reviewSubmissions/{sid}/items").get("data", []):
+        send(
+            "reviewSubmissionItems",
+            "POST",
+            {
+                "data": {
+                    "type": "reviewSubmissionItems",
+                    "relationships": {
+                        "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
+                        "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}},
+                    },
+                }
+            },
+        )
+    send(
+        f"reviewSubmissions/{sid}",
+        "PATCH",
+        {
+            "data": {
+                "type": "reviewSubmissions",
+                "id": sid,
+                "attributes": {"submitted": True},
+            }
+        },
+    )
+    print(f"{version_string} ({build_number}) is with Apple")
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "builds"
-    {"builds": builds, "versions": versions}.get(what, builds)()
+    if what == "submit":
+        if len(sys.argv) != 5:
+            die("Usage: asc.py submit <version> <build> <notes file>")
+        submit(sys.argv[2], sys.argv[3], sys.argv[4])
+    else:
+        {"builds": builds, "versions": versions}.get(what, builds)()
