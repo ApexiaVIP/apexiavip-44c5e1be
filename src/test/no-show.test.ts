@@ -14,6 +14,12 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isFinished, splitJobs, FINISHED, NO_SHOW } from "@/lib/driverQueue";
+import {
+  DRIVER_STATUS_AS_DISPATCH,
+  isFinalStatus,
+  onTheRoad,
+  stillRunning,
+} from "@/lib/bookingLive";
 
 const job = (reference: string, driver_status: string | null) => ({ reference, driver_status });
 
@@ -115,5 +121,39 @@ describe("the server", () => {
     const teller = fn.slice(fn.indexOf("const reportNoShow"), fn.indexOf("const PROGRESS_KINDS"));
     expect(teller).toContain("try {");
     expect(teller).toContain("catch");
+  });
+});
+
+describe("a no show stops the live tracking", () => {
+  // The chauffeur's own screen was fixed first and this was missed, which
+  // meant a member, a club desk and an Apple Watch all went on showing a car
+  // as working a job the chauffeur had already stood down from.
+  const live = (driver_status: string | null) => ({
+    status: "Dispatched",
+    driver_status,
+    collection_at: new Date().toISOString(),
+  });
+
+  it("reads a no show in the words Dispatch uses", () => {
+    expect(DRIVER_STATUS_AS_DISPATCH.no_show).toBe("No Show");
+    expect(isFinalStatus(DRIVER_STATUS_AS_DISPATCH.no_show)).toBe(true);
+  });
+
+  it("stops running the journey", () => {
+    expect(stillRunning(live("pob"))).toBe(true);
+    expect(stillRunning(live("clear"))).toBe(false);
+    expect(stillRunning(live("no_show"))).toBe(false);
+  });
+
+  it("takes the car off the road", () => {
+    expect(onTheRoad(live("arrived"))).toBe(true);
+    expect(onTheRoad(live("no_show"))).toBe(false);
+  });
+
+  it("does not quietly rely on the status map alone", () => {
+    // Someone removing the map entry should see this fail rather than ship a
+    // car that is shown driving a job nobody turned up for.
+    const source = readFileSync("src/lib/bookingLive.ts", "utf8");
+    expect(source).not.toContain('driver_status !== "clear"');
   });
 });

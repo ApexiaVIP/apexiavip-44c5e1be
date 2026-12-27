@@ -7,6 +7,8 @@
  * runs until somebody says it has finished.
  */
 
+import { isFinished } from "@/lib/driverQueue";
+
 /**
  * Statuses where the journey is over.
  *
@@ -53,6 +55,11 @@ export const DRIVER_STATUS_AS_DISPATCH: Record<string, string> = {
   pob: "Passenger on board",
   waiting: "Passenger on board",
   clear: "Clear/Completed",
+  // Dispatch already has a word for this, and it is in FINAL_STATUSES,
+  // so saying it here is what takes a no show off the member's screen,
+  // off the club desk's day sheet and off the watch. Without it the
+  // car reads as still on the job after the chauffeur has stood down.
+  no_show: "No Show",
 };
 
 /**
@@ -129,7 +136,7 @@ export const stillRunning = (b: LiveBooking, now: number = Date.now()): boolean 
 
   // The chauffeur has the job in hand and has not cleared it. An as-directed
   // day that overruns is exactly this, so no clock applies.
-  if (b.driver_status && b.driver_status !== "clear") return true;
+  if (b.driver_status && !isFinished(b.driver_status)) return true;
 
   // Or Dispatch says someone is on it, for a chauffeur working their app
   if (isActiveStatus(effectiveStatus(b))) return true;
@@ -141,7 +148,7 @@ export const stillRunning = (b: LiveBooking, now: number = Date.now()): boolean 
 /** Is somebody driving this job right now, by anybody's account? */
 export const onTheRoad = (b: LiveBooking, now: number = Date.now()): boolean =>
   stillRunning(b, now) &&
-  ((!!b.driver_status && b.driver_status !== "clear") || isActiveStatus(effectiveStatus(b)));
+  ((!!b.driver_status && !isFinished(b.driver_status)) || isActiveStatus(effectiveStatus(b)));
 
 /** How fresh our own position has to be before we trust it over Dispatch's. */
 export const OUR_POSITION_FRESH_MS = 2 * 60 * 1000;
