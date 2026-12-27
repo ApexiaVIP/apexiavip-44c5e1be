@@ -20,6 +20,7 @@ import {
   onTheRoad,
   stillRunning,
 } from "@/lib/bookingLive";
+import { displayStatus } from "@/pages/Bookings";
 
 const job = (reference: string, driver_status: string | null) => ({ reference, driver_status });
 
@@ -155,5 +156,21 @@ describe("a no show stops the live tracking", () => {
     // car that is shown driving a job nobody turned up for.
     const source = readFileSync("src/lib/bookingLive.ts", "utf8");
     expect(source).not.toContain('driver_status !== "clear"');
+  });
+});
+
+describe("what each reader is told", () => {
+  // Faz was upset by wording we chose once already. A member who did not come
+  // out is the subject of a conversation the office has, not of a red word on
+  // their own booking before anybody has spoken to them. The desk, which is
+  // operations and not the client, still reads the word the invoice uses.
+  it("tells a member plainly, without the accusation", () => {
+    expect(displayStatus("No Show")).toBe("Did not travel");
+    expect(displayStatus("no show")).toBe("Did not travel");
+  });
+
+  it("does not soften it for the desk", () => {
+    const desk = readFileSync("src/pages/McfcPortal.tsx", "utf8");
+    expect(desk).toContain('statusIs(live, "No Show")');
   });
 });

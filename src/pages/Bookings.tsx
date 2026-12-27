@@ -108,7 +108,7 @@ const statusVariant = (status: string): "secondary" | "outline" | "destructive" 
 // Every word is matched in lower case because Dispatch's casing is not ours
 // to depend on, and anything unrecognised falls through to show a member the
 // raw word. "At pickup" against "At Pickup" is exactly that.
-const displayStatus = (status: string, provisional = false) => {
+export const displayStatus = (status: string, provisional = false) => {
   const s = status.trim().toLowerCase();
   if (s === "pending" || s === "requested" || s === "confirmed" || s === "quotation") {
     return provisional ? "Awaiting availability" : "Received";
@@ -121,6 +121,11 @@ const displayStatus = (status: string, provisional = false) => {
   if (s === "at pickup") return "Arrived";
   if (s === "passenger on board") return "On board";
   if (s === "clear/completed" || s === "clear") return "Completed";
+  // The office speaks to the client about a journey nobody came out to,
+  // and that conversation does not belong on a badge on the member's own
+  // screen before it has happened. The desk still reads "No show", which
+  // is the word the invoice uses; the member reads the plain fact.
+  if (s === "no show") return "Did not travel";
   if (s === "invoice") return "Completed";
   return status;
 };
