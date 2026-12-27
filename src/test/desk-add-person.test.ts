@@ -52,3 +52,55 @@ describe("the portal", () => {
     expect(portal).not.toContain("corporate_groups?.length === 1 ? profile.corporate_groups[0]");
   });
 });
+
+/**
+ * Who widened the list.
+ *
+ * A name on a desk's list can be booked a club-paid car, so adding one is a
+ * spending decision, and it used to be an anonymous one: the row looked the
+ * same whether the club's travel manager added a new signing or somebody on a
+ * shared desk login added themselves. The add stays with the desk, because
+ * waiting on us for every arrival would make the list wrong rather than safe.
+ * What changed is that it is signed, and that somebody outside the desk hears
+ * about it the same day rather than weeks later over an invoice.
+ */
+describe("signing an addition", () => {
+  const fn = readFileSync(
+    resolve(__dirname, "../..", "supabase/functions/corporate-booking/index.ts"),
+    "utf8"
+  );
+
+  /** The add action's own code, up to wherever the next action starts. */
+  const addBranch = (() => {
+    const from = fn.indexOf('if (action === "passenger_add")');
+    const next = fn.indexOf('if (action === "', from + 10);
+    return fn.slice(from, next === -1 ? undefined : next);
+  })();
+
+  it("has an add action to sign", () => {
+    expect(addBranch).toContain("passenger_add");
+  });
+
+  it("names the author on a new row and on one brought back", () => {
+    expect((addBranch.match(/added_by: userData\.user\.id/g) ?? []).length).toBe(2);
+  });
+
+  it("takes the author from the session, never from the request", () => {
+    expect(addBranch).not.toMatch(/added_by: body\./);
+  });
+
+  it("tells the office both times", () => {
+    expect((addBranch.match(/tellTheOffice\(/g) ?? []).length).toBe(2);
+  });
+
+  it("stays quiet when the person adding is one of ours", () => {
+    const teller = fn.slice(fn.indexOf("const tellTheOffice"));
+    expect(teller.slice(0, 400)).toContain("if (await callerIsAdmin()) return;");
+  });
+
+  it("never costs the desk the add if the email fails", () => {
+    const teller = fn.slice(fn.indexOf("const tellTheOffice"), fn.indexOf('if (action === "passenger_add")'));
+    expect(teller).toContain("try {");
+    expect(teller).toContain("console.error(\"Passenger added email failed:\"");
+  });
+});

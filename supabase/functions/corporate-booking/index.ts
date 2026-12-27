@@ -391,6 +391,58 @@ serve(async (req) => {
       return json(200, { success: true, address: row });
     }
 
+    /*
+     * A name added to a club's list, told to us the same day.
+     *
+     * The desk keeps the add, because waiting on Apexia for every arrival
+     * would make the list wrong rather than safe. What the club is owed is
+     * that somebody outside the desk sees the list grow: a car booked for a
+     * new name is billed to the club, and the argument we want to avoid is
+     * the one that starts weeks later with an invoice nobody recognises.
+     *
+     * Nothing is sent when one of ours does it, since we already know, and a
+     * failure here never costs the desk the add it just made.
+     */
+    const tellTheOffice = async (who: string, group: string, restored: boolean) => {
+      try {
+        if (await callerIsAdmin()) return;
+        const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+        if (!RESEND_API_KEY) return;
+        const by = String(profile.full_name ?? profile.email ?? "a desk login");
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${RESEND_API_KEY}`,
+          },
+          body: JSON.stringify({
+            from: "Apexia VIP <info@apexiavip.com>",
+            to: ["info@apexiavip.com"],
+            // Escaped in the body, not the subject: a subject line is not
+            // HTML, so escaping there only puts &amp; in front of the office.
+            subject: `${corporate}: ${who} added to the passenger list`,
+            html: `
+              <div style="font-family: 'Helvetica Neue', sans-serif; max-width: 600px; margin: 0 auto; background: #0a0a0a; color: #e0d5c4; padding: 40px;">
+                <h1 style="font-size: 20px; font-weight: 300; letter-spacing: 0.1em; border-bottom: 1px solid #2a2a2a; padding-bottom: 18px; color: #b89b5e;">
+                  ${restored ? "Passenger restored" : "Passenger added"}
+                </h1>
+                <p style="font-size: 15px; line-height: 1.7;">
+                  <strong>${sanitize(who)}</strong> was ${restored ? "put back on" : "added to"}
+                  the ${sanitize(corporate)} list, in ${sanitize(group)}, by ${sanitize(by)}.
+                </p>
+                <p style="font-size: 13px; color: #8a8070; line-height: 1.7;">
+                  Journeys booked for this name are billed to the club unless the
+                  desk marks them as the passenger's own. If this name is not one
+                  the club expects, take it off the list in the portal.
+                </p>
+              </div>`,
+          }),
+        });
+      } catch (e) {
+        console.error("Passenger added email failed:", e);
+      }
+    };
+
     if (action === "passenger_add") {
       const name = typeof body.name === "string" ? body.name.trim() : "";
       const grp = typeof body.grp === "string" ? body.grp.trim() : "";
@@ -412,12 +464,21 @@ serve(async (req) => {
         if (existing.active) {
           return json(400, { success: false, error: `${name} is already on the list` });
         }
-        // Someone previously removed comes back rather than duplicating
+        // Someone previously removed comes back rather than duplicating.
+        // Bringing a retired name back is the same act as adding one, so it
+        // is signed the same way: the list grew, and we know who grew it.
         const { error: reviveError } = await supabase
           .from("corporate_passengers")
-          .update({ active: true, grp, is_group: body.isGroup === true })
+          .update({
+            active: true,
+            grp,
+            is_group: body.isGroup === true,
+            added_by: userData.user.id,
+            added_at: new Date().toISOString(),
+          })
           .eq("id", existing.id);
         if (reviveError) throw reviveError;
+        await tellTheOffice(name, grp, true);
         return json(200, { success: true, id: existing.id, restored: true });
       }
       const { data: last } = await supabase
@@ -437,10 +498,13 @@ serve(async (req) => {
           sort: ((last?.sort as number) ?? 0) + 1,
           active: true,
           is_group: body.isGroup === true,
+          added_by: userData.user.id,
+          added_at: new Date().toISOString(),
         })
         .select("id")
         .single();
       if (addError) throw addError;
+      await tellTheOffice(name, grp, false);
       return json(200, { success: true, id: created?.id });
     }
 
