@@ -1,5 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Signed against the profiles already on this Mac, by name, rather than left
+  to automatic signing.
+
+  Automatic signing stopped being able to export on 27 December: it could not
+  match a profile for the watch app and fell through to cloud signing, which
+  this Apple account is not permitted to use ("You haven't been given access
+  to cloud-managed distribution certificates"). Both profiles named below are
+  on disk and valid until October 2027, so naming them is both what works and
+  what makes a release repeatable rather than dependent on what Xcode decides
+  to fetch.
+
+  manageAppVersionAndBuildNumber is off on purpose. Letting Apple pick the
+  build number would leave the number a chauffeur reads at the foot of their
+  screen disagreeing with the one a crash report is filed against, which is
+  exactly what scripts/release.test.mjs exists to prevent.
+-->
 <plist version="1.0">
 <dict>
   <key>method</key>
@@ -7,12 +24,21 @@
   <key>teamID</key>
   <string>SQLQP5TZB4</string>
   <key>signingStyle</key>
-  <string>automatic</string>
+  <string>manual</string>
+  <key>signingCertificate</key>
+  <string>Apple Distribution</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>com.apexiavip.app</key>
+    <string>Apexia VIP App Store 2026</string>
+    <key>com.apexiavip.app.watchkitapp</key>
+    <string>Apexia VIP Watch App Store</string>
+  </dict>
   <key>destination</key>
   <string>upload</string>
   <key>uploadSymbols</key>
   <true/>
   <key>manageAppVersionAndBuildNumber</key>
-  <true/>
+  <false/>
 </dict>
 </plist>
