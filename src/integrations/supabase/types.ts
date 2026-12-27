@@ -335,6 +335,8 @@ export type Database = {
       corporate_passengers: {
         Row: {
           active: boolean
+          added_at: string | null
+          added_by: string | null
           corporate: string
           created_at: string
           email: string
@@ -352,6 +354,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          added_at?: string | null
+          added_by?: string | null
           corporate: string
           created_at?: string
           email?: string
@@ -368,6 +372,8 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          added_at?: string | null
+          added_by?: string | null
           corporate?: string
           created_at?: string
           email?: string
