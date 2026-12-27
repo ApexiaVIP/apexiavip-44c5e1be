@@ -76,9 +76,96 @@ const tellTheOffice = async (
   if (!res.ok) console.error("up and running email failed", res.status, await res.text());
 };
 
+/**
+ * Nobody turned up, told to the office while it still matters.
+ *
+ * A no show is a charge and a conversation with the client, and both go
+ * better the same hour than the next morning. The chauffeur is at the kerb
+ * with one hand on a phone, so what they type is whatever they have time to
+ * type: an empty box still sends, because a no show nobody can be bothered to
+ * explain is still a no show the office needs to know about.
+ *
+ * Never fatal. A chauffeur who has finished with a job must be let go of it
+ * whatever our email provider is doing.
+ */
+const reportNoShow = async (
+  admin: Admin,
+  args: {
+    reference: string;
+    chauffeur: string;
+    passenger: string;
+    collectionAt: string | null;
+    vehicle: string;
+    corporate: string | null;
+    note: string;
+    place: string;
+  }
+) => {
+  try {
+    const key = Deno.env.get("RESEND_API_KEY");
+    if (!key) {
+      console.error("RESEND_API_KEY is not configured, so the office was not told of a no show");
+      return;
+    }
+    const to = Deno.env.get("CALL_ON_RECIPIENT") ?? "info@apexiavip.com";
+    const esc = (v: string) =>
+      v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const row = (label: string, value: string) =>
+      value
+        ? `<tr><td style="padding: 8px 16px 8px 0; color: #8a8070; font-size: 12px; text-transform: uppercase; letter-spacing: 0.15em; vertical-align: top; white-space: nowrap;">${label}</td><td style="padding: 8px 0;">${esc(
+            value
+          )}</td></tr>`
+        : "";
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        from: "Apexia VIP <info@apexiavip.com>",
+        to: [to],
+        subject: `No show: ${args.passenger || "passenger"}, ${ukWhen(args.collectionAt)} (${args.reference})`,
+        html: `
+          <div style="font-family: 'Helvetica Neue', sans-serif; max-width: 600px; margin: 0 auto; background: #0a0a0a; color: #e0d5c4; padding: 40px;">
+            <h1 style="font-size: 20px; font-weight: 300; letter-spacing: 0.08em; border-bottom: 1px solid #2a2a2a; padding-bottom: 16px; color: #d0a860;">
+              Nobody turned up
+            </h1>
+            <table style="width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 14px;">
+              ${row("Booking", args.reference)}
+              ${row("Passenger", args.passenger)}
+              ${row("Collection", ukWhen(args.collectionAt))}
+              ${row("Chauffeur", args.chauffeur)}
+              ${row("Car", args.vehicle)}
+              ${row("Desk", args.corporate ?? "")}
+              ${row("Where", args.place)}
+              ${row("Chauffeur said", args.note || "Nothing written")}
+            </table>
+            <p style="margin-top: 26px; font-size: 13px; color: #8a8070; line-height: 1.7;">
+              The car has been stood down and the job is off the chauffeur's screen.
+              Record the outcome and the charge in Concourse.
+            </p>
+          </div>`,
+      }),
+    });
+    if (!res.ok) console.error("no show email failed", res.status, await res.text());
+  } catch (e) {
+    console.error("no show email failed", e);
+  }
+};
+
 /** The steps a chauffeur works through, in the order they happen. */
-const PROGRESS_KINDS = ["en_route", "arrived", "pob", "waiting", "clear"] as const;
+const PROGRESS_KINDS = ["en_route", "arrived", "pob", "waiting", "clear", "no_show"] as const;
 type Progress = (typeof PROGRESS_KINDS)[number];
+
+/**
+ * The two ways a job stops being worked.
+ *
+ * Cleared means it ran. No show means the car was there and the passenger was
+ * not. They are different things to tell the office and different lines on an
+ * invoice, but everywhere the phone asks "is this job over" they are the same
+ * answer: it stops reporting where the car is, it comes off the screen, and
+ * the next job is the chauffeur's.
+ */
+const ENDED: readonly string[] = ["clear", "no_show"];
+const hasEnded = (status: string | null | undefined) => ENDED.includes(status ?? "");
 
 /**
  * How far before a month a shift can have started and still count in it.
@@ -254,14 +341,14 @@ Deno.serve(async (req) => {
           driver_status: kind,
           driver_status_at: new Date().toISOString(),
           // A finished job keeps no record of where the chauffeur is
-          ...(kind === "clear"
+          ...(hasEnded(kind)
             ? { driver_lat: null, driver_lng: null, driver_position_at: null }
             : {}),
         })
         .eq("reference", reference);
       if (statusError) throw statusError;
 
-      if (kind === "clear") {
+      if (hasEnded(kind)) {
         const { error: etaClear } = await admin
           .from("bookings")
           .update({ driver_eta_at: null })
@@ -279,6 +366,23 @@ Deno.serve(async (req) => {
         lng,
       });
       if (logError) console.error("Could not record the stop:", logError);
+
+      // Nobody is texted about a no show. A passenger who is simply late and
+      // on their way would get a message telling them they never came, and a
+      // passenger who really did stand the car up is not the person we need
+      // to reach. The office is.
+      if (kind === "no_show") {
+        await reportNoShow(admin, {
+          reference,
+          chauffeur: (profile.full_name as string)?.trim() || "",
+          passenger: (job.name as string) ?? "",
+          collectionAt: job.collection_at as string | null,
+          vehicle: (job.vehicle as string) ?? "",
+          corporate: job.corporate as string | null,
+          note: typeof body.note === "string" ? body.note.trim().slice(0, 500) : "",
+          place: typeof body.place === "string" ? body.place.trim().slice(0, 200) : "",
+        });
+      }
 
       // The two moments a passenger wants to hear about. Sent from here rather
       // than left to the Dispatch watcher, which only runs every five minutes
@@ -545,7 +649,7 @@ Deno.serve(async (req) => {
       if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
-      if (job.driver_status === "clear") {
+      if (hasEnded(job.driver_status as string)) {
         return json(409, { error: "That job is finished" });
       }
 
@@ -590,7 +694,7 @@ Deno.serve(async (req) => {
         })
         .eq("reference", reference)
         .eq("driver_id", user.id)
-        .neq("driver_status", "clear");
+        .not("driver_status", "in", "(clear,no_show)");
       if (error) throw error;
 
       // The arrival time the chauffeur's own navigation is working to, so the
@@ -611,7 +715,7 @@ Deno.serve(async (req) => {
         })
         .eq("reference", reference)
         .eq("driver_id", user.id)
-        .neq("driver_status", "clear");
+        .not("driver_status", "in", "(clear,no_show)");
       if (etaError) console.error("Could not record the arrival estimate:", etaError);
 
       return json(200, { success: true });
@@ -630,8 +734,8 @@ Deno.serve(async (req) => {
       if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
-      if (job.driver_status !== "clear") {
-        return json(400, { error: "That job is not cleared" });
+      if (!hasEnded(job.driver_status as string)) {
+        return json(400, { error: "That job is not finished" });
       }
       if (job.job_report_sent_at) {
         return json(400, {
@@ -641,7 +745,7 @@ Deno.serve(async (req) => {
       const clearedAt = job.driver_status_at ? Date.parse(job.driver_status_at as string) : 0;
       if (!clearedAt || Date.now() - clearedAt > UNDO_CLEAR_MINUTES * 60 * 1000) {
         return json(400, {
-          error: `A clear can only be taken back within ${UNDO_CLEAR_MINUTES} minutes.`,
+          error: `That can only be taken back within ${UNDO_CLEAR_MINUTES} minutes.`,
         });
       }
 
@@ -650,7 +754,7 @@ Deno.serve(async (req) => {
         .delete()
         .eq("booking_reference", reference)
         .eq("driver_id", user.id)
-        .eq("kind", "clear");
+        .in("kind", ENDED as string[]);
 
       // Put the job back to wherever it had got to before it was cleared
       const { data: remaining } = await admin
@@ -922,7 +1026,7 @@ Deno.serve(async (req) => {
     const jobs = (assigned ?? [])
       .filter((b) => {
         // A finished job stays on screen for the rest of the shift, then goes
-        if (b.driver_status !== "clear") return true;
+        if (!hasEnded(b.driver_status as string)) return true;
         return !!b.driver_status_at && b.driver_status_at > clearedSince;
       })
       .map((b) => {

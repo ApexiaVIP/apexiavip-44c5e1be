@@ -24,6 +24,7 @@ import {
   PauseCircle,
   Navigation,
   Flag,
+  UserX,
   Sun,
   IdCard,
 } from "lucide-react";
@@ -39,7 +40,7 @@ import { currentPlace, followPosition, keepScreenAwake } from "@/lib/whereAmI";
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { splitJobs } from "@/lib/driverQueue";
+import { isFinished, splitJobs } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -47,7 +48,7 @@ import MonthHours from "@/components/MonthHours";
 import type { PlaceSuggestion } from "@/lib/mfa";
 import { DriverPaperwork } from "@/components/driver/DriverPaperwork";
 
-type Step = "en_route" | "arrived" | "pob" | "waiting" | "clear";
+type Step = "en_route" | "arrived" | "pob" | "waiting" | "clear" | "no_show";
 
 /**
  * Whether a board is still any use.
@@ -57,7 +58,7 @@ type Step = "en_route" | "arrived" | "pob" | "waiting" | "clear";
  * screen the chauffeur has.
  */
 const wantsBoard = (status: string | null | undefined) =>
-  status !== "pob" && status !== "clear";
+  status !== "pob" && !isFinished(status);
 
 /** Matches the window the server allows; after this the office has the job. */
 const UNDO_CLEAR_MINUTES = 30;
@@ -238,6 +239,7 @@ const stepLabel: Record<string, string> = {
   pob: "Passenger on board",
   waiting: "Waiting",
   clear: "Cleared",
+  no_show: "Nobody turned up",
   set_down: "Set down",
   collected: "Collected",
   note: "Note",
@@ -412,6 +414,9 @@ const Driver = () => {
   const arrival = useRef(makeArrival());
   const [clearFor, setClearFor] = useState<string | null>(null);
   const [clearNotes, setClearNotes] = useState("");
+  /** The job a chauffeur is about to report as a no show, and why. */
+  const [noShowFor, setNoShowFor] = useState<string | null>(null);
+  const [noShowWhy, setNoShowWhy] = useState("");
   const [waitPlace, setWaitPlace] = useState("");
   const [waitFix, setWaitFix] = useState<{ lat?: number; lng?: number }>({});
   const [locating, setLocating] = useState(false);
@@ -458,14 +463,14 @@ const Driver = () => {
       return { previous };
     },
     onSuccess: (_data, body) => {
-      if (body.action === "progress" && body.kind === "clear") {
+      if (body.action === "progress" && isFinished(body.kind as string)) {
         setClearedHere((refs) =>
           refs.includes(body.reference as string) ? refs : [...refs, body.reference as string]
         );
       }
       if (body.action === "undo_clear") {
         setClearedHere((refs) => refs.filter((r) => r !== body.reference));
-        toast({ title: "Clear taken back", description: "The job is back in your hands." });
+        toast({ title: "Taken back", description: "The job is back in your hands." });
       }
     },
     onError: (err: Error, _body, context) => {
@@ -500,7 +505,7 @@ const Driver = () => {
   // the passenger sees it move instead of watching a pin that never changes.
   // Nothing is reported before the chauffeur sets off or after they clear.
   const reportingFor =
-    current && current.driver_status && current.driver_status !== "clear"
+    current && current.driver_status && !isFinished(current.driver_status)
       ? current.reference
       : null;
   /**
@@ -587,7 +592,7 @@ const Driver = () => {
    * What the screen is for, right now, and the signal for everything else on
    * it to get out of the way.
    */
-  const onTheJob = !!current && current.driver_status !== "clear";
+  const onTheJob = !!current && !isFinished(current.driver_status);
   const next = queue[0] ?? null;
 
   const step = (job: Job, kind: Step, place = "", fix: { lat?: number; lng?: number } = {}) =>
@@ -691,6 +696,34 @@ const Driver = () => {
     setClearNotes("");
   };
 
+  /**
+   * Nobody came.
+   *
+   * The same shape as clearing, because to the car it is the same thing:
+   * where it happened, anything worth saying, and the job is over. What is
+   * different is that the office is told at once rather than reading it in a
+   * report later, since a no show is a charge and a phone call to the client.
+   */
+  const confirmNoShow = async (job: Job) => {
+    setLocating(true);
+    const found = await currentPlace();
+    setLocating(false);
+    act.mutate({
+      action: "progress",
+      reference: job.reference,
+      kind: "no_show",
+      place: found.place,
+      note: noShowWhy.trim(),
+      ...(found.lat !== undefined ? { lat: found.lat, lng: found.lng } : {}),
+    });
+    setNoShowFor(null);
+    setNoShowWhy("");
+    toast({
+      title: "The office knows",
+      description: "They will deal with the client. The job is off your screen.",
+    });
+  };
+
   /** How long is left to take back a clear, in minutes. */
   const undoMinutesLeft = (job: Job) => {
     if (!job.driver_status_at || job.job_report_sent_at) return 0;
@@ -742,7 +775,7 @@ const Driver = () => {
     const busy = act.isPending || locating;
     const status = job.driver_status ?? null;
     // Nothing is pressable on a finished job, whatever else happens
-    if (status === "clear" || clearedHere.includes(job.reference)) return null;
+    if (isFinished(status) || clearedHere.includes(job.reference)) return null;
 
     if (clearFor === job.reference) {
       return (
@@ -777,6 +810,45 @@ const Driver = () => {
               className="h-16 rounded-none tracking-[0.15em] uppercase text-base"
             >
               {locating ? <Loader2 className="w-5 h-5 animate-spin" /> : "Finish job"}
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    if (noShowFor === job.reference) {
+      return (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <p className="text-foreground text-sm tracking-[0.15em] uppercase">
+              Nobody turned up?
+            </p>
+            <p className="text-smoke text-xs">
+              Say what happened. The office reads this and deals with the client.
+            </p>
+          </div>
+          <Textarea
+            autoFocus
+            value={noShowWhy}
+            onChange={(e) => setNoShowWhy(e.target.value)}
+            placeholder="e.g. Waited 25 minutes, no answer on the mobile. Or: client called it off at the door."
+            className="rounded-none text-base min-h-24"
+            maxLength={500}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              className="h-16 rounded-none tracking-[0.15em] uppercase"
+              onClick={() => setNoShowFor(null)}
+            >
+              Back
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => confirmNoShow(job)}
+              className="h-16 rounded-none tracking-[0.15em] uppercase text-base"
+            >
+              {locating ? <Loader2 className="w-5 h-5 animate-spin" /> : "Report no show"}
             </Button>
           </div>
         </div>
@@ -838,9 +910,39 @@ const Driver = () => {
       </Button>
     );
 
-    if (status === null) return primary("En route", "en_route", Navigation);
-    if (status === "en_route") return primary("Arrived", "arrived", MapPin);
-    if (status === "arrived") return primary("Passenger on board", "pob", Car);
+    /*
+     * No show sits under the step the chauffeur is actually on, set apart the
+     * same way Clear is, because both end the job and neither should be the
+     * easiest button to hit in a moving car.
+     *
+     * Offered right up until somebody is in the car, not only after Arrived.
+     * The job that started all this was sitting at not started, and a
+     * chauffeur who is told at the gate that nobody is coming should not have
+     * to pretend to drive there before they can say so.
+     */
+    const withNoShow = (main: JSX.Element) => (
+      <div className="space-y-3">
+        {main}
+        <div className="pt-4 mt-2 border-t border-border">
+          <Button
+            disabled={busy}
+            variant="outline"
+            onClick={() => {
+              setNoShowWhy("");
+              setNoShowFor(job.reference);
+            }}
+            className="w-full h-14 rounded-none text-sm tracking-[0.15em] uppercase font-light text-smoke"
+          >
+            <UserX className="w-4 h-4 mr-3 flex-none" />
+            No show
+          </Button>
+        </div>
+      </div>
+    );
+
+    if (status === null) return withNoShow(primary("En route", "en_route", Navigation));
+    if (status === "en_route") return withNoShow(primary("Arrived", "arrived", MapPin));
+    if (status === "arrived") return withNoShow(primary("Passenger on board", "pob", Car));
 
     // On board, or waiting for the passenger to come back
     return (
@@ -1181,7 +1283,7 @@ const Driver = () => {
 
                   {/* Anything worth recording that is not a step: drinks on
                       an Amex, a wait nobody booked, a change made in the car */}
-                  {current.driver_status && current.driver_status !== "clear" && (
+                  {current.driver_status && !isFinished(current.driver_status) && (
                     <div className="flex items-center gap-2">
                       <Input
                         value={noteText}
@@ -1316,9 +1418,19 @@ const Driver = () => {
                     <ul className="mt-3 space-y-2">
                       {done.map((j) => {
                         const clearedAt = waypoints
-                          .filter((w) => w.booking_reference === j.reference && w.kind === "clear")
+                          .filter(
+                            (w) => w.booking_reference === j.reference && isFinished(w.kind)
+                          )
                           .at(-1);
                         const canUndo = undoMinutesLeft(j) > 0;
+                        // A job nobody turned up for is finished, but it is
+                        // not finished in the same sense, and a chauffeur
+                        // scanning their day should be able to see which was
+                        // which without opening anything.
+                        const ended =
+                          j.driver_status === "no_show" || clearedAt?.kind === "no_show"
+                            ? "No show"
+                            : "Cleared";
                         return (
                           <li
                             key={j.reference}
@@ -1332,7 +1444,7 @@ const Driver = () => {
                             </span>
                             <span className="text-foreground truncate">{j.name}</span>
                             <span className="text-smoke ml-auto flex-none">
-                              {clearedAt ? `Cleared ${ukTime(clearedAt.recorded_at)}` : "Cleared"}
+                              {clearedAt ? `${ended} ${ukTime(clearedAt.recorded_at)}` : ended}
                             </span>
                             {canUndo && (
                               <button
