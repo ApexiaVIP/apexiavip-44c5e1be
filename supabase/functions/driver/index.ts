@@ -863,17 +863,47 @@ Deno.serve(async (req) => {
     // shift clock is the timesheet survives untouched.
     if (!open.data) {
       const until = new Date(Date.now() + DIARY_AHEAD_DAYS * 86400 * 1000).toISOString();
-      const { data: ahead } = await admin
-        .from("bookings")
-        .select(
-          "reference, name, vehicle, collection_at, pickup, dropoff, via, journey_type, as_directed_hours, notes, children, client_car, passengers, bags, corporate"
-        )
-        .eq("driver_id", user.id)
-        .not("status", "in", '("Cancelled","Failed")')
-        .not("collection_at", "is", null)
-        .gte("collection_at", new Date().toISOString())
-        .lte("collection_at", until)
-        .order("collection_at");
+      const diaryColumns =
+        "reference, name, vehicle, collection_at, pickup, dropoff, via, journey_type, as_directed_hours, notes, children, client_car, passengers, bags, corporate";
+      const week = (whose: string) =>
+        admin
+          .from("bookings")
+          .select(diaryColumns)
+          .or(whose)
+          .not("status", "in", '("Cancelled","Failed")')
+          .not("collection_at", "is", null)
+          .gte("collection_at", new Date().toISOString())
+          .lte("collection_at", until)
+          .order("collection_at");
+
+      /*
+       * A job belongs to a chauffeur the same two ways here as it does in the
+       * day below: Dispatch named them, or the office allocated them at the
+       * Concourse desk and Dispatch has not answered yet.
+       *
+       * Only the first of those was asked for, so work the desk had allocated
+       * was invisible until the chauffeur signed on. Faz asked on 28 December
+       * why jobs the office had put in were not on the app and whether he had
+       * to sign on to see them. He did, and should not have to: the week
+       * ahead is read the night before, off duty, which is the whole reason
+       * it exists.
+       *
+       * Asked in order of how much it would like to know, like the day, since
+       * desk_driver_id arrives with a migration that can land after this
+       * function does and naming a column that is not there fails the whole
+       * select. A week missing the desk's jobs beats an empty one.
+       */
+      let ahead: Record<string, unknown>[] | null = null;
+      for (const whose of [
+        `driver_id.eq.${user.id},and(driver_id.is.null,desk_driver_id.eq.${user.id})`,
+        `driver_id.eq.${user.id}`,
+      ]) {
+        const got = await week(whose);
+        if (!got.error) {
+          ahead = got.data as unknown as Record<string, unknown>[];
+          break;
+        }
+      }
 
       return json(200, {
         success: true,
