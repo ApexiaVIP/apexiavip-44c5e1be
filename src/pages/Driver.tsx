@@ -36,11 +36,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { isInstalledApp } from "@/lib/appLinks";
-import { currentPlace, followPosition, keepScreenAwake } from "@/lib/whereAmI";
+import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/lib/whereAmI";
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { isFinished, splitJobs } from "@/lib/driverQueue";
+import { STANDING_BY_EVERY_MS, isFinished, splitJobs } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -536,6 +536,48 @@ const Driver = () => {
     current && current.driver_status && !isFinished(current.driver_status)
       ? current.reference
       : null;
+
+  // Signed on, read here rather than further down, because the effect that
+  // reports whereabouts runs before the screen works out what to draw
+  const signedOnNow = !!data?.shift;
+  /*
+   * While signed on with nothing booked, say roughly where you are.
+   *
+   * The office opened the Live screen, saw an empty map and asked where
+   * everybody was. Position was only ever sent while a job was running, so a
+   * chauffeur standing by was invisible, which is exactly when the desk most
+   * needs to know who is near a pickup.
+   *
+   * Every few minutes rather than continuously: the desk wants to know who
+   * is in town, not to watch anybody drive. Nothing goes while a job is
+   * running, because that reporting is already happening and is the better
+   * fix. Nothing goes at all when signed off.
+   */
+  useEffect(() => {
+    if (!signedOnNow || reportingFor) return;
+    let stopped = false;
+
+    const say = async () => {
+      const where = await justPosition();
+      if (stopped || !where) return;
+      void supabase.functions.invoke("driver", {
+        body: {
+          action: "whereabouts",
+          lat: where.lat,
+          lng: where.lng,
+          heading: where.heading,
+        },
+      });
+    };
+
+    void say();
+    const every = window.setInterval(say, STANDING_BY_EVERY_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(every);
+    };
+  }, [signedOnNow, reportingFor]);
+
   /**
    * Where the car is heading, read when a position goes out rather than when
    * the reporting started. A chauffeur who collects their passenger is

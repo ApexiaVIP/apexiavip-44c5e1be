@@ -47,3 +47,13 @@ export const isWorkable = <T extends QueueJob>(
   jobs: T[],
   clearedHere: string[] = []
 ): boolean => splitJobs(jobs, clearedHere).current?.reference === job.reference;
+
+/**
+ * How often a chauffeur standing by says where they are.
+ *
+ * Three minutes, not three seconds. The office wants to know who is in town
+ * when a job comes in, not to watch anybody drive, and a chauffeur sitting
+ * outside the Etihad for two hours should not be paying for it in battery.
+ * While a job is running the job's own reporting takes over and this stops.
+ */
+export const STANDING_BY_EVERY_MS = 3 * 60 * 1000;

@@ -31,6 +31,32 @@ const fix = (): Promise<GeolocationPosition> =>
   });
 
 /**
+ * Just the coordinates, with no name put to them.
+ *
+ * A pin on the office map needs two numbers. Running the reverse lookup to
+ * get a place name as well would spend a paid call every few minutes on
+ * words nobody reads, for a dot the desk reads off a map.
+ */
+export const justPosition = async (): Promise<
+  { lat: number; lng: number; heading: number | null; speed: number | null } | null
+> => {
+  try {
+    const p = await fix();
+    return {
+      lat: p.coords.latitude,
+      lng: p.coords.longitude,
+      heading: Number.isFinite(p.coords.heading) ? p.coords.heading : null,
+      speed: Number.isFinite(p.coords.speed) ? p.coords.speed : null,
+    };
+  } catch {
+    // Silent. A chauffeur who has not granted location is not doing anything
+    // wrong, and the office screen already says plainly that nobody is
+    // reporting rather than pretending to know.
+    return null;
+  }
+};
+
+/**
  * Somewhere a person would recognise, out of what the lookup gives back.
  *
  * It led on the parish, which in a city is the words "unparished area". A

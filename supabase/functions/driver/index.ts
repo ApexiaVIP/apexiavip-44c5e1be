@@ -200,6 +200,44 @@ const reportNoShow = async (
  * what lets a chauffeur start working, so it must never wait on, or be
  * stopped by, the office's server being slow.
  */
+/**
+ * Tell Concourse where a chauffeur is, with no job attached.
+ *
+ * Position has only ever been recorded against the job being driven, and
+ * only while it ran, so a chauffeur signed on with nothing booked was
+ * invisible to the office by design. The desk's question is not "where are
+ * the cars on jobs", it is "who have I got and where are they", and they
+ * could not answer it.
+ */
+const tellConcourseWhereabouts = async (
+  phone: string,
+  lat: number,
+  lng: number,
+  heading: number | null,
+) => {
+  const base = concourseBase();
+  if (!base || !phone) return;
+  try {
+    const reply = await fetch(`${base}/api/driver-position`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Basic ${transferAuth(
+          concourseKey() || DISPATCH_TRANSFER_API_KEY,
+          DISPATCH_TRANSFER_REFERENCE,
+        )}`,
+      },
+      body: JSON.stringify({ phone, lat, lng, headingDeg: heading, at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!reply.ok) {
+      console.error("Concourse would not take the position", reply.status, await reply.text());
+    }
+  } catch (e) {
+    console.error("Could not reach Concourse with the position", e);
+  }
+};
+
 const tellConcourseOnDuty = async (on: boolean, phone: string, at: string) => {
   const base = concourseBase();
   if (!base || !phone) return;
@@ -441,6 +479,35 @@ Deno.serve(async (req) => {
       if (error) throw error;
       await tellConcourseOnDuty(false, (profile.phone as string) ?? "", endedAt);
       return json(200, { success: true, shift: null });
+    }
+
+    /*
+     * Where a chauffeur is while signed on with nothing booked.
+     *
+     * Kept apart from "position", which belongs to a job and is what the
+     * passenger watches. This one carries no reference, goes nowhere near a
+     * booking row, and is only ever passed to the office. A chauffeur who is
+     * not signed on is not reporting: the shift is the consent.
+     */
+    if (action === "whereabouts") {
+      const lat = typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : null;
+      const lng = typeof body.lng === "number" && Number.isFinite(body.lng) ? body.lng : null;
+      if (lat === null || lng === null) return json(400, { error: "No position" });
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return json(400, { error: "Position out of range" });
+      }
+      const { data: open } = await admin
+        .from("driver_shifts")
+        .select("id")
+        .eq("driver_id", user.id)
+        .is("ended_at", null)
+        .maybeSingle();
+      if (!open) return json(200, { success: true, reported: false });
+
+      const heading =
+        typeof body.heading === "number" && Number.isFinite(body.heading) ? body.heading : null;
+      await tellConcourseWhereabouts((profile.phone as string) ?? "", lat, lng, heading);
+      return json(200, { success: true, reported: true });
     }
 
     // --- Moving a job on: en route, arrived, on board, waiting, clear ---
