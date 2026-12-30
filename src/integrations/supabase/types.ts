@@ -79,6 +79,10 @@ export type Database = {
           driver_moment: string | null
           driver_name: string | null
           driver_position_at: string | null
+          driver_response: string | null
+          driver_response_at: string | null
+          driver_response_by: string | null
+          driver_response_note: string | null
           driver_status: string | null
           driver_status_at: string | null
           dropoff: Json | null
@@ -133,6 +137,10 @@ export type Database = {
           driver_moment?: string | null
           driver_name?: string | null
           driver_position_at?: string | null
+          driver_response?: string | null
+          driver_response_at?: string | null
+          driver_response_by?: string | null
+          driver_response_note?: string | null
           driver_status?: string | null
           driver_status_at?: string | null
           dropoff?: Json | null
@@ -186,6 +194,10 @@ export type Database = {
           driver_moment?: string | null
           driver_name?: string | null
           driver_position_at?: string | null
+          driver_response?: string | null
+          driver_response_at?: string | null
+          driver_response_by?: string | null
+          driver_response_note?: string | null
           driver_status?: string | null
           driver_status_at?: string | null
           dropoff?: Json | null
