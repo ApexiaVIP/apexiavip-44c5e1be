@@ -152,6 +152,47 @@ const reportNoShow = async (
 };
 
 /** The steps a chauffeur works through, in the order they happen. */
+/**
+ * Tell Concourse where a job has got to.
+ *
+ * Status has only ever travelled one way round. The chauffeur presses On the
+ * way, it is written here, and Concourse learned it second hand by asking
+ * Dispatch every fifteen minutes what Dispatch had been told. Take Dispatch
+ * out of the middle, which is the whole point of Concourse, and the office's
+ * live map goes dark while the cars are out.
+ *
+ * Awaited rather than fired and forgotten, because this isolate can be torn
+ * down the moment it answers and a dropped call leaves the map showing a car
+ * that came back hours ago. Four seconds, and every failure is swallowed: the
+ * chauffeur's own screen must move whatever the office's server is doing.
+ *
+ * Silent until CONCOURSE_BASE_URL is set, so the office can switch the leg on
+ * when it is ready rather than on a deploy.
+ */
+const tellConcourse = async (reference: string, kind: string, phone: string) => {
+  const base = concourseBase();
+  if (!base || !phone) return;
+  try {
+    const reply = await fetch(`${base}/api/driver-status`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Basic ${transferAuth(
+          concourseKey() || DISPATCH_TRANSFER_API_KEY,
+          DISPATCH_TRANSFER_REFERENCE,
+        )}`,
+      },
+      body: JSON.stringify({ reference, kind, phone, at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!reply.ok) {
+      console.error("Concourse would not take the step", reply.status, await reply.text());
+    }
+  } catch (e) {
+    console.error("Could not reach Concourse with the step", e);
+  }
+};
+
 const PROGRESS_KINDS = ["en_route", "arrived", "pob", "waiting", "clear", "no_show"] as const;
 type Progress = (typeof PROGRESS_KINDS)[number];
 
@@ -347,6 +388,10 @@ Deno.serve(async (req) => {
         })
         .eq("reference", reference);
       if (statusError) throw statusError;
+
+      // And the office's own board, which no longer has Dispatch to learn it
+      // from. Never allowed to fail the chauffeur's press.
+      await tellConcourse(reference, kind, (profile.phone as string) ?? "");
 
       if (hasEnded(kind)) {
         const { error: etaClear } = await admin
