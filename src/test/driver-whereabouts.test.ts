@@ -55,4 +55,15 @@ describe("telling the office where a chauffeur is", () => {
   it("puts no place name to it, so nothing is spent naming a dot", () => {
     expect(screen).toContain("justPosition()");
   });
+
+  it("tells the chauffeur when the phone will not give a position", () => {
+    // Silence was the first version's fault. The office saw an empty map and
+    // the only person who could fix it was the one person not told.
+    expect(screen).toContain("setOfficeCannotSee(true)");
+    expect(screen).toContain("The office cannot see where you are.");
+  });
+
+  it("stops saying so the moment a position goes out", () => {
+    expect(screen).toContain("setOfficeCannotSee(false)");
+  });
 });

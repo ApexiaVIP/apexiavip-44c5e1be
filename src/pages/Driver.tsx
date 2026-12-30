@@ -540,6 +540,19 @@ const Driver = () => {
   // Signed on, read here rather than further down, because the effect that
   // reports whereabouts runs before the screen works out what to draw
   const signedOnNow = !!data?.shift;
+
+  /*
+   * Whether the office can see where this chauffeur is.
+   *
+   * The first version of this failed silently. The phone refused to give a
+   * position, nothing was sent, no error was raised, and the only sign of it
+   * anywhere was an empty map in the office that said nothing about why. That
+   * is the same fault as a screen saying nobody is signed on: quietly wrong
+   * reads as an answer. A chauffeur with location switched off is not doing
+   * anything wrong, but they are the only person who can fix it, so they are
+   * the one who has to be told.
+   */
+  const [officeCannotSee, setOfficeCannotSee] = useState(false);
   /*
    * While signed on with nothing booked, say roughly where you are.
    *
@@ -559,7 +572,12 @@ const Driver = () => {
 
     const say = async () => {
       const where = await justPosition();
-      if (stopped || !where) return;
+      if (stopped) return;
+      if (!where) {
+        setOfficeCannotSee(true);
+        return;
+      }
+      setOfficeCannotSee(false);
       void supabase.functions.invoke("driver", {
         body: {
           action: "whereabouts",
@@ -1306,6 +1324,13 @@ const Driver = () => {
                   Sign off
                 </button>
               </div>
+
+              {officeCannotSee && (
+                <p className="text-[11px] text-champagne font-light leading-relaxed pt-2">
+                  The office cannot see where you are. Location is switched off for this
+                  app, so you will not show on their map. Your jobs still work normally.
+                </p>
+              )}
 
               {/* Signed on says the timesheet is running. Up says they are
                   awake, out, and able to work, which is the thing the office
