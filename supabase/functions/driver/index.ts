@@ -185,6 +185,45 @@ const reportNoShow = async (
  * Silent until CONCOURSE_BASE_URL is set, so the office can switch the leg on
  * when it is ready rather than on a deploy.
  */
+/**
+ * Tell Concourse a chauffeur has signed on, or signed off.
+ *
+ * The office's Live screen counts who is signed on and told them nobody was,
+ * while five chauffeurs were signed on and one had been working since half
+ * past six that morning. The count was not wrong about its own table. The
+ * shift clock lives here, and Concourse was reading a table of its own that
+ * nothing had ever written to, so the screen said "nobody is signed on" with
+ * complete confidence. A screen that is confidently wrong is worse than one
+ * that is plainly empty: the office stops asking.
+ *
+ * Awaited, swallowed and brief, exactly like the progress leg. Signing on is
+ * what lets a chauffeur start working, so it must never wait on, or be
+ * stopped by, the office's server being slow.
+ */
+const tellConcourseOnDuty = async (on: boolean, phone: string, at: string) => {
+  const base = concourseBase();
+  if (!base || !phone) return;
+  try {
+    const reply = await fetch(`${base}/api/driver-shift`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Basic ${transferAuth(
+          concourseKey() || DISPATCH_TRANSFER_API_KEY,
+          DISPATCH_TRANSFER_REFERENCE,
+        )}`,
+      },
+      body: JSON.stringify({ on: on ? "yes" : "no", phone, at }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!reply.ok) {
+      console.error("Concourse would not take the sign on", reply.status, await reply.text());
+    }
+  } catch (e) {
+    console.error("Could not reach Concourse with the sign on", e);
+  }
+};
+
 const tellConcourse = async (reference: string, kind: string, phone: string) => {
   const base = concourseBase();
   if (!base || !phone) return;
@@ -376,22 +415,31 @@ Deno.serve(async (req) => {
         .maybeSingle();
 
       if (action === "shift_start") {
-        if (open) return json(200, { success: true, shift: open });
+        const phone = (profile.phone as string) ?? "";
+        if (open) {
+          // Already on here, but the office may have missed it, and saying so
+          // again costs nothing: Concourse treats a second yes as no change.
+          await tellConcourseOnDuty(true, phone, open.started_at as string);
+          return json(200, { success: true, shift: open });
+        }
         const { data: created, error } = await admin
           .from("driver_shifts")
           .insert({ driver_id: user.id })
           .select("id, started_at, up_at")
           .single();
         if (error) throw error;
+        await tellConcourseOnDuty(true, phone, (created?.started_at as string) ?? new Date().toISOString());
         return json(200, { success: true, shift: created });
       }
 
       if (!open) return json(200, { success: true, shift: null });
+      const endedAt = new Date().toISOString();
       const { error } = await admin
         .from("driver_shifts")
-        .update({ ended_at: new Date().toISOString() })
+        .update({ ended_at: endedAt })
         .eq("id", open.id);
       if (error) throw error;
+      await tellConcourseOnDuty(false, (profile.phone as string) ?? "", endedAt);
       return json(200, { success: true, shift: null });
     }
 
