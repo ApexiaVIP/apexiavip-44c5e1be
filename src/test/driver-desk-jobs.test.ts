@@ -31,9 +31,10 @@ describe("a chauffeur's day", () => {
   });
 
   it("checks every job action with that one rule", () => {
-    // Four actions ask whether a job is this chauffeur's: moving it on,
-    // noting a waypoint, changing the destination, and the job report.
-    expect(src.match(/belongsTo\(job, user\.id\)/g)?.length).toBe(4);
+    // Five actions ask whether a job is this chauffeur's: moving it on,
+    // noting a waypoint, changing the destination, the job report, and
+    // answering yes or no to the job in the first place.
+    expect(src.match(/belongsTo\(job, user\.id\)/g)?.length).toBe(5);
   });
 
   it("asks for the desk column wherever it judges ownership", () => {
@@ -44,7 +45,7 @@ describe("a chauffeur's day", () => {
      * driver_id is null.
      */
     const judging = [...src.matchAll(/\.select\("(reference, driver_id[^"]*)"\)[\s\S]{0,200}?belongsTo\(job, user\.id\)/g)];
-    expect(judging.length).toBe(4);
+    expect(judging.length).toBe(5);
     for (const m of judging) expect(m[1]).toContain("desk_driver_id");
   });
 

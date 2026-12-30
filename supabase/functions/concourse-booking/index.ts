@@ -186,6 +186,14 @@ serve(async (req) => {
     return {
       desk_driver_id: mine?.id ?? null,
       desk_driver_name: text(one.driverName, 120) || mine?.name || null,
+      // Whoever had this job before has had their answer overtaken. Leaving a
+      // decline on it would hide the job from the next chauffeur's screen,
+      // including from the same one if the desk sends it back to them, which
+      // is a job that exists everywhere except where it has to be read.
+      driver_response: null,
+      driver_response_at: null,
+      driver_response_note: null,
+      driver_response_by: null,
     };
   };
 

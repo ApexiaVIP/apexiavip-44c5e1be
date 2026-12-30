@@ -100,6 +100,8 @@ interface Job {
   /** What they answered, and when, if they have. */
   chauffeur_ack_at?: string | null;
   chauffeur_ack?: string | null;
+  /** accepted or declined, once the chauffeur has answered. */
+  driver_response?: string | null;
 }
 
 interface Waypoint {
@@ -446,6 +448,9 @@ const Driver = () => {
   const [showEarlier, setShowEarlier] = useState(false);
   /** A note being written, and a note being changed. */
   const [noteText, setNoteText] = useState("");
+  /** The job a chauffeur is in the middle of turning down, and why. */
+  const [decliningFor, setDecliningFor] = useState("");
+  const [declineReason, setDeclineReason] = useState("");
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
   /** Why the passenger's map has stopped moving, when it has. */
   const [notReporting, setNotReporting] = useState<string | null>(null);
@@ -620,6 +625,26 @@ const Driver = () => {
 
   const step = (job: Job, kind: Step, place = "", fix: { lat?: number; lng?: number } = {}) =>
     act.mutate({ action: "progress", reference: job.reference, kind, place, ...fix });
+
+  /**
+   * Jobs the office has put this chauffeur on and nobody has answered.
+   *
+   * Not only the job in hand. Work lands days ahead, and a chauffeur who can
+   * only answer the one he is standing in front of cannot tell the office on
+   * Monday that Thursday is no good, which is the whole point of asking.
+   */
+  const unanswered = allJobs.filter((j) => !j.driver_response && !j.driver_status);
+
+  const respond = (job: Job, answer: "accept" | "decline") => {
+    act.mutate({
+      action: "respond",
+      reference: job.reference,
+      answer,
+      note: answer === "decline" ? declineReason.trim() : "",
+    });
+    setDecliningFor("");
+    setDeclineReason("");
+  };
 
   /**
    * Start navigating a job.
@@ -1271,6 +1296,77 @@ const Driver = () => {
               )}
 
           {onShift && !onTheJob && <MonthHours />}
+
+          {/*
+            Work the office has sent and nobody has answered.
+            Above everything, and shown whether or not they are signed on: a
+            chauffeur deciding on Monday whether Thursday is possible is not
+            on duty while he does it.
+          */}
+          {unanswered.map((job) => (
+            <div key={job.reference} className="border border-champagne bg-champagne/5 p-5 space-y-4">
+              <div>
+                <p className="text-[10px] tracking-[0.2em] uppercase text-champagne">
+                  The office has put you on this
+                </p>
+                <p className="font-mono text-champagne text-lg mt-2">{ukWhen(job.collection_at)}</p>
+                <p className="text-foreground text-xl font-light">{job.name || "Passenger"}</p>
+                <p className="text-smoke text-xs mt-1">{addressLine(job.pickup) || job.pickup?.postcode}</p>
+              </div>
+
+              {decliningFor === job.reference ? (
+                <div className="space-y-3">
+                  <p className="text-smoke text-xs">
+                    Say why, so the office can cover it. It goes straight back on their board.
+                  </p>
+                  <Input
+                    value={declineReason}
+                    onChange={(e) => setDeclineReason(e.target.value)}
+                    placeholder="e.g. car in for its MOT that morning"
+                    className="h-12 rounded-none text-base"
+                    maxLength={500}
+                    autoFocus
+                  />
+                  <div className="flex gap-3">
+                    <Button
+                      variant="outline"
+                      className="flex-1 h-12 rounded-none"
+                      onClick={() => {
+                        setDecliningFor("");
+                        setDeclineReason("");
+                      }}
+                    >
+                      Back
+                    </Button>
+                    <Button
+                      className="flex-1 h-12 rounded-none"
+                      disabled={act.isPending}
+                      onClick={() => respond(job, "decline")}
+                    >
+                      {act.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Tell the office"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-3">
+                  <Button
+                    className="flex-1 h-16 rounded-none text-base tracking-[0.1em] uppercase font-light"
+                    disabled={act.isPending}
+                    onClick={() => respond(job, "accept")}
+                  >
+                    {act.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Accept"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-16 rounded-none text-base tracking-[0.1em] uppercase font-light"
+                    onClick={() => setDecliningFor(job.reference)}
+                  >
+                    I cannot
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
 
           {isLoading ? (
             <div className="py-16 text-center">

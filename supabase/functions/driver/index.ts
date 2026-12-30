@@ -193,6 +193,44 @@ const tellConcourse = async (reference: string, kind: string, phone: string) => 
   }
 };
 
+/**
+ * Ask Concourse to take a declined job back.
+ *
+ * Unlike tellConcourse this one has to be allowed to fail out loud. A chauffeur
+ * told their decline went through, on a job the office still has them down for,
+ * is worse than no decline button at all: nobody is coming and nobody knows.
+ * So the phone only records a decline once the office has taken it.
+ */
+const declineAtConcourse = async (
+  reference: string,
+  phone: string,
+  note: string,
+): Promise<{ ok: boolean; why: string }> => {
+  const base = concourseBase();
+  if (!base) return { ok: false, why: "The office has not switched this on yet" };
+  if (!phone) return { ok: false, why: "Your profile has no mobile number the office can match" };
+  try {
+    const reply = await fetch(`${base}/api/driver-decline`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Basic ${transferAuth(
+          concourseKey() || DISPATCH_TRANSFER_API_KEY,
+          DISPATCH_TRANSFER_REFERENCE,
+        )}`,
+      },
+      body: JSON.stringify({ reference, phone, note }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (reply.ok) return { ok: true, why: "" };
+    const said = await reply.json().catch(() => ({}));
+    return { ok: false, why: (said as { message?: string }).message || "The office could not take it back" };
+  } catch (e) {
+    console.error("Could not reach Concourse to decline", e);
+    return { ok: false, why: "Could not reach the office. Ring them rather than leave it." };
+  }
+};
+
 const PROGRESS_KINDS = ["en_route", "arrived", "pob", "waiting", "clear", "no_show"] as const;
 type Progress = (typeof PROGRESS_KINDS)[number];
 
@@ -853,6 +891,74 @@ Deno.serve(async (req) => {
     // The picture is shrunk on the phone before it gets here. This is only
     // the carrier: the transfer key is a server secret and the chauffeur's
     // own phone never sees it.
+    if (action === "respond") {
+      const reference = typeof body.reference === "string" ? body.reference.trim().slice(0, 80) : "";
+      const said = typeof body.answer === "string" ? body.answer : "";
+      const answer = said === "accept" ? "accepted" : said === "decline" ? "declined" : "";
+      if (!reference) return json(400, { error: "Which job?" });
+      if (!answer) return json(400, { error: "Say whether you are taking it" });
+
+      const { data: job } = await admin
+        .from("bookings")
+        .select("reference, driver_id, desk_driver_id, driver_status, driver_response")
+        .eq("reference", reference)
+        .maybeSingle();
+      if (!belongsTo(job, user.id)) {
+        return json(403, { error: "That job is not assigned to you" });
+      }
+      if (!job) return json(403, { error: "That job is not assigned to you" });
+
+      const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
+      const at = new Date().toISOString();
+
+      if (answer === "accepted") {
+        const { error } = await admin
+          .from("bookings")
+          .update({
+            driver_response: "accepted",
+            driver_response_at: at,
+            driver_response_by: user.id,
+            driver_response_note: note || null,
+            // Taking a job is the first step of working it, but only if
+            // nothing has happened yet. A chauffeur who set off before
+            // pressing Accept must not be dragged back to the start.
+            ...(job.driver_status ? {} : { driver_status: "accepted", driver_status_at: at }),
+          })
+          .eq("reference", reference);
+        if (error) {
+          console.error("could not record the acceptance", reference, error);
+          return json(500, { error: "That would not save. Try again." });
+        }
+        await tellConcourse(reference, "accepted", (profile.phone as string) ?? "");
+        return json(200, { ok: true, answer: "accepted" });
+      }
+
+      // Already under way is abandoning it, not declining it, and that is a
+      // phone call to a person rather than a button on a screen.
+      if (["en_route", "arrived", "pob"].includes(String(job.driver_status ?? ""))) {
+        return json(409, { error: "You have already started this job. Ring the office." });
+      }
+
+      // The office is asked first and the phone only records it once they
+      // have taken it back, so a job never falls down the gap between the two.
+      const taken = await declineAtConcourse(reference, (profile.phone as string) ?? "", note);
+      if (!taken.ok) return json(502, { error: taken.why });
+
+      const { error } = await admin
+        .from("bookings")
+        .update({
+          driver_response: "declined",
+          driver_response_at: at,
+          driver_response_by: user.id,
+          driver_response_note: note || null,
+          driver_status: null,
+          driver_status_at: null,
+        })
+        .eq("reference", reference);
+      if (error) console.error("the office took it back but the phone did not record it", reference, error);
+      return json(200, { ok: true, answer: "declined" });
+    }
+
     if (action === "document_send") {
       const base = concourseBase();
       if (!base) {
@@ -1100,7 +1206,9 @@ Deno.serve(async (req) => {
      * one used: asking for less is better than a chauffeur opening an empty
      * screen on a morning they have work.
      */
-    const full = `${columns}, called_on_2h_at, called_on_1h_at, chauffeur_ack_at, chauffeur_ack`;
+    const full =
+      `${columns}, called_on_2h_at, called_on_1h_at, chauffeur_ack_at, chauffeur_ack` +
+      `, driver_response, driver_response_by, driver_response_note`;
     let assigned: DayRow[] | null = null;
     for (const [select, whose] of [
       [full, withDesk], [columns, withDesk], [full, dispatchOnly], [columns, dispatchOnly],
@@ -1114,6 +1222,11 @@ Deno.serve(async (req) => {
 
     const jobs = (assigned ?? [])
       .filter((b) => {
+        // A job this chauffeur has turned down is gone from their screen, even
+        // while Dispatch carries on naming them on it. Checked against who
+        // answered rather than the booking alone, so a job the desk moves on
+        // to somebody else still reaches that somebody else.
+        if (b.driver_response === "declined" && b.driver_response_by === user.id) return false;
         // A finished job stays on screen for the rest of the shift, then goes
         if (!hasEnded(b.driver_status as string)) return true;
         return !!b.driver_status_at && b.driver_status_at > clearedSince;
