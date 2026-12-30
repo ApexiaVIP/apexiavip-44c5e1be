@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { followLink, recipientsFor, trySendSms, ukWhen } from "../_shared/notify.ts";
-import { concourseBase, statusTransferUrl, transferAuth } from "../_shared/dispatch.ts";
+import { concourseBase, concourseKey, statusTransferUrl, transferAuth } from "../_shared/dispatch.ts";
 import { upAndRunningNotice } from "../_shared/callOn.ts";
 import { belongsTo, phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
 import { claimForChauffeurs } from "../_shared/claimChauffeur.ts";
@@ -822,7 +822,12 @@ Deno.serve(async (req) => {
       const reply = await fetch(`${base}/api/driver-document`, {
         method: "POST",
         headers: {
-          authorization: `Basic ${transferAuth(DISPATCH_TRANSFER_API_KEY, DISPATCH_TRANSFER_REFERENCE)}`,
+          // Concourse's own key where one is set, and Dever's only as the
+          // fallback the cutover arrangement relies on
+          authorization: `Basic ${transferAuth(
+            concourseKey() || DISPATCH_TRANSFER_API_KEY,
+            DISPATCH_TRANSFER_REFERENCE,
+          )}`,
           "content-type": "application/json",
         },
         body: JSON.stringify({

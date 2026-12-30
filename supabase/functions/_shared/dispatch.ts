@@ -62,7 +62,22 @@ export const statusTransferUrl = (reference: string) =>
  * lets the caller say "not switched on yet" rather than fail obscurely.
  */
 export const concourseBase = (): string | null => {
-  const chosen = (Deno.env.get("DISPATCH_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+  /*
+   * Its own setting, falling back to the cutover one.
+   *
+   * DISPATCH_BASE_URL is not a switch for this. It is where every booking
+   * transfer and every status check goes, so pointing it at Concourse moves
+   * the whole desk off Dever in one go, and it has to be done at the same
+   * moment as the transfer key or bookings stop being accepted anywhere.
+   * Nobody wanted that this week: they wanted a chauffeur to be able to send
+   * their badge in while the office carries on working Dispatch.
+   *
+   * So the paperwork leg gets its own address. Set CONCOURSE_BASE_URL and it
+   * is on, with nothing else moved. Left unset, this behaves exactly as it
+   * did, which is off until the cutover.
+   */
+  const own = (Deno.env.get("CONCOURSE_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+  const chosen = own || (Deno.env.get("DISPATCH_BASE_URL") ?? "").trim().replace(/\/+$/, "");
   if (!chosen) return null;
   // A secret can be set to anything, so a value that is not an address at all
   // is treated as not set rather than thrown at the chauffeur.
@@ -75,3 +90,19 @@ export const concourseBase = (): string | null => {
   if (/deversoftware\.com$/i.test(host)) return null;
   return chosen;
 };
+
+/**
+ * The key the platform presents to Concourse, which is not Dever's.
+ *
+ * DISPATCH_TRANSFER_API_KEY is the password Dever issued for our Dispatch
+ * company. Concourse checks its own TRANSFER_API_KEY, and the two are
+ * different strings, so while the platform is still sending bookings to
+ * Dever there is no single value that satisfies both. Reusing the one secret
+ * worked only on the assumption that everything had already moved.
+ *
+ * CONCOURSE_TRANSFER_API_KEY is Concourse's. Set it and the paperwork leg
+ * signs in with the right key while the booking leg keeps using Dever's.
+ * Unset, it falls back, so the cutover arrangement still works unchanged.
+ */
+export const concourseKey = (): string =>
+  (Deno.env.get("CONCOURSE_TRANSFER_API_KEY") ?? "").trim();
