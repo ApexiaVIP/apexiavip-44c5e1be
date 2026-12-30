@@ -7,9 +7,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Apexia VIP uses the camera only if you choose to take a new photo for your member profile picture, for example when setting up your account. The photo is stored on your membership record so our chauffeurs can recognise you, and is never shared with anyone else.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Used only while you are signed on as a chauffeur, to show your passenger where their car is on its way to them, and to record where they were set down.</string>
+	<string>Used only while you are signed on as a chauffeur. It shows your passenger where their car is on its way to them, records where they were set down, and lets the office see roughly where you are while you are standing by, so work can be offered to whoever is nearest. Nothing is sent once you sign off.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>A passenger watches their car approach on a live map. Keeping location on while Apexia VIP is in the background means the car keeps moving on that map when your phone is locked or you are using another app, instead of stopping on the road and leaving them to ring the office. Position is shared only while you are signed on and on a job.</string>
+	<string>A passenger watches their car approach on a live map. Keeping location on while Apexia VIP is in the background means the car keeps moving on that map when your phone is locked or you are using another app, instead of stopping on the road and leaving them to ring the office. While you are signed on with nothing booked, the office can also see roughly where you are, so work can be offered to whoever is nearest. Nothing is shared once you sign off.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Apexia VIP accesses your photo library only when you choose an existing photo as your member profile picture. The photo is stored on your membership record so our chauffeurs can recognise you, and is never shared with anyone else.</string>
 	<key>CFBundleDevelopmentRegion</key>

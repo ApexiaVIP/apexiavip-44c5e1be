@@ -1,0 +1,13 @@
+Your jobs now show the day as well as the time, so a run later in the week
+reads as the day it is on rather than just an hour.
+
+You can accept a job, or turn it down with a reason that goes straight to the
+office, and you can answer work days ahead whether or not you are signed on.
+
+While you are signed on with nothing booked, the office can see roughly where
+you are, so a job can be offered to whoever is nearest instead of ringing
+round. It stops as soon as you sign off, and the app tells you plainly if
+your phone is not sharing it.
+
+Sending a document no longer insists on the camera. You can pick a photo you
+already have, or a file, as well as taking a new one.
