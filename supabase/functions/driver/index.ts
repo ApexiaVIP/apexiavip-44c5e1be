@@ -17,6 +17,22 @@ const DISPATCH_TRANSFER_REFERENCE = Deno.env.get("DISPATCH_TRANSFER_REFERENCE") 
 // Preferred over the reference for the password; see _shared/dispatch.ts
 const DISPATCH_TRANSFER_API_KEY = Deno.env.get("DISPATCH_TRANSFER_API_KEY") ?? "";
 
+/*
+ * Does Dispatch still put work on phones?
+ *
+ * It used to be the only thing that did. A chauffeur's jobs were discovered
+ * by asking Dispatch what it had in their name, and that is how the whole
+ * fleet got its day. The office works in Concourse now, which sends a job
+ * straight here the moment somebody is put on it, so asking Dispatch is no
+ * longer how work arrives: it is a second office quietly putting jobs on
+ * phones that the first office cannot see, change or call off.
+ *
+ * The settings are left exactly where they are rather than deleted, because
+ * a key that has been thrown away cannot be read back. Setting this to "yes"
+ * turns the old road on again, and nothing else has to change.
+ */
+const DISPATCH_FEEDS_APP = (Deno.env.get("DISPATCH_FEEDS_APP") ?? "").trim().toLowerCase() === "yes";
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
@@ -1089,7 +1105,7 @@ Deno.serve(async (req) => {
     //    Once seen it is written down, so the job survives a bad answer from
     //    Dispatch, or the office moving its time without telling us.
     const dispatchStatus = new Map<string, Record<string, unknown>>();
-    if (myKey && DISPATCH_TRANSFER_REFERENCE) {
+    if (myKey && DISPATCH_TRANSFER_REFERENCE && DISPATCH_FEEDS_APP) {
       const from = new Date(Date.now() - DISCOVER_BEHIND_HOURS * 3600 * 1000).toISOString();
       const to = new Date(Date.now() + DISCOVER_AHEAD_HOURS * 3600 * 1000).toISOString();
       // Only what this ask is for: jobs going spare, which is the whole point
