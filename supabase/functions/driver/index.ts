@@ -359,6 +359,9 @@ Deno.serve(async (req) => {
       if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
+      // belongsTo already answers false for a missing job; this only tells the
+      // type checker what the guard above has already established.
+      if (!job) return json(403, { error: "That job is not assigned to you" });
 
       // A job cannot be worked off duty. The shift clock is the timesheet, so
       // a job progressed without one would be hours nobody is paid for.
@@ -694,6 +697,9 @@ Deno.serve(async (req) => {
       if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
+      // belongsTo already answers false for a missing job; this only tells the
+      // type checker what the guard above has already established.
+      if (!job) return json(403, { error: "That job is not assigned to you" });
       if (hasEnded(job.driver_status as string)) {
         return json(409, { error: "That job is finished" });
       }
@@ -779,6 +785,9 @@ Deno.serve(async (req) => {
       if (!belongsTo(job, user.id)) {
         return json(403, { error: "That job is not assigned to you" });
       }
+      // belongsTo already answers false for a missing job; this only tells the
+      // type checker what the guard above has already established.
+      if (!job) return json(403, { error: "That job is not assigned to you" });
       if (!hasEnded(job.driver_status as string)) {
         return json(400, { error: "That job is not finished" });
       }
