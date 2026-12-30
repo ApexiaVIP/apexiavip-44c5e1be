@@ -165,6 +165,29 @@ const ukDay = (iso: string | null) =>
     timeZone: "Europe/London",
   });
 
+/** Whether a job is on today, in London rather than wherever the phone thinks it is. */
+export const isToday = (iso: string | null) =>
+  !!iso &&
+  new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/London" }) ===
+    new Date().toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+
+/**
+ * When a job is, said the way a chauffeur needs to hear it.
+ *
+ * The screens showed the time and nothing else. That is fine on the morning
+ * itself and useless any other time, and the day's list has no end date on
+ * it, so a job three weeks out sits in "still to come" reading "14:30" with
+ * nothing to say which day. A chauffeur looking at that cannot tell whether
+ * he is driving this afternoon or a week on Thursday, which is exactly what
+ * the office was told this week.
+ *
+ * Today stays bare, because adding "Wed 30 Dec" to every line of a day a
+ * chauffeur is already standing in is noise that hides the one line that is
+ * not today.
+ */
+export const ukWhen = (iso: string | null) =>
+  isToday(iso) ? ukTime(iso) : `${ukDay(iso)} ${ukTime(iso)}`;
+
 const addressLine = (a: Job["pickup"]) => [a?.line1, a?.town].filter(Boolean).join(", ") || "";
 
 /**
@@ -1013,7 +1036,7 @@ const Driver = () => {
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <p className="font-mono text-champagne text-lg">{ukTime(job.collection_at)}</p>
+            <p className="font-mono text-champagne text-lg">{ukWhen(job.collection_at)}</p>
             <p className="text-foreground text-2xl font-light tracking-wide">
               {job.name || "Passenger"}
             </p>
@@ -1392,7 +1415,7 @@ const Driver = () => {
                         className="border border-border/60 px-3 py-2.5 flex items-baseline gap-3 text-xs"
                       >
                         <span className="font-mono text-smoke/70 flex-none">
-                          {ukTime(j.collection_at)}
+                          {ukWhen(j.collection_at)}
                         </span>
                         <span className="text-foreground truncate">{j.name}</span>
                         <span className="text-smoke ml-auto flex-none">
@@ -1440,7 +1463,7 @@ const Driver = () => {
                           >
                             <CheckCheck className="w-3.5 h-3.5 text-champagne flex-none" />
                             <span className="font-mono text-smoke/70 flex-none">
-                              {ukTime(j.collection_at)}
+                              {ukWhen(j.collection_at)}
                             </span>
                             <span className="text-foreground truncate">{j.name}</span>
                             <span className="text-smoke ml-auto flex-none">
@@ -1492,7 +1515,7 @@ const Driver = () => {
         <div className="app-dock fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-border pb-[env(safe-area-inset-bottom)]">
           <div className="container mx-auto px-6 max-w-2xl py-3 flex items-center gap-3 text-xs">
             <span className="text-champagne tracking-[0.2em] uppercase text-[10px] flex-none">Next</span>
-            <span className="font-mono text-smoke/80 flex-none">{ukTime(next.collection_at)}</span>
+            <span className="font-mono text-smoke/80 flex-none">{ukWhen(next.collection_at)}</span>
             <span className="text-foreground truncate">{next.name}</span>
             <span className="text-smoke ml-auto flex-none">
               {next.pickup?.postcode || addressLine(next.pickup)}
