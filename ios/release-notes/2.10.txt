@@ -1,0 +1,9 @@
+Your jobs now show the day as well as the time, so a run later in the week
+reads as the day it is on rather than just an hour.
+
+You can accept a job, or turn it down with a reason that goes straight back
+to the office, and you can answer work days ahead whether or not you are
+signed on.
+
+Sending a document no longer insists on the camera. You can pick a photo you
+already have, or a file, as well as taking a new one.
