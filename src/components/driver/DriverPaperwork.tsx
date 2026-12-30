@@ -227,13 +227,15 @@ export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
             />
           </div>
 
-          {/* capture lets the phone open straight onto the camera, which is
-              what a chauffeur stood at the car is reaching for */}
+          {/* No capture attribute. It opens the camera and nothing else, so a
+              chauffeur who already holds a photo of their badge, or the PDF
+              the council emailed them, had to go and find the paper document
+              and photograph it again. Without it the phone offers the camera,
+              the photo library and Files, and the camera is still one tap. */}
           <input
             ref={picker}
             type="file"
             accept="image/*,application/pdf"
-            capture="environment"
             className="hidden"
             onChange={(e) => void chosen(e.target.files?.[0])}
           />
