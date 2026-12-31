@@ -4,6 +4,7 @@ import { concourseBase, concourseKey, statusTransferUrl, transferAuth } from "..
 import { upAndRunningNotice } from "../_shared/callOn.ts";
 import { belongsTo, phoneKey, type DispatchAnswer } from "../_shared/chauffeurMatch.ts";
 import { claimForChauffeurs } from "../_shared/claimChauffeur.ts";
+import { pushPublicKey, tellPhones } from "../_shared/tellPhone.ts";
 import { minutesOnDuty, type Shift } from "../_shared/hours.ts";
 import { ukMonth, ukMonthEnd, ukMonthStart } from "../_shared/ukTime.ts";
 
@@ -1141,6 +1142,83 @@ Deno.serve(async (req) => {
       }
 
       return json(200, { success: true, kind, replaced: answer.replaced === true });
+    }
+
+    /*
+     * --- Job alerts on the phone ---
+     *
+     * A chauffeur turns these on himself, from his own screen, with his own
+     * tap. Nothing here subscribes anybody: the browser will not hand over a
+     * subscription without the person agreeing to it, and it should not.
+     *
+     * The keys are the phone's, not ours. We store them so a message can be
+     * sealed for that one handset, and we cannot read what we send any more
+     * than Google can.
+     */
+    if (action === "push_key") {
+      const key = pushPublicKey();
+      return json(200, { key, available: key !== "" });
+    }
+
+    if (action === "push_on") {
+      const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+      const p256dh = typeof body.p256dh === "string" ? body.p256dh.trim() : "";
+      const auth = typeof body.auth === "string" ? body.auth.trim() : "";
+      if (!endpoint.startsWith("https://") || !p256dh || !auth) {
+        return json(400, { error: "That phone did not give a usable address" });
+      }
+      /*
+       * On the endpoint, so a phone that re-registers replaces its own row
+       * rather than adding another. It also moves the row to whoever is
+       * signed in now, which is right: a handset passed from one chauffeur
+       * to the next must stop ringing for the first one.
+       */
+      const { error } = await admin.from("push_subscriptions").upsert(
+        {
+          endpoint: endpoint.slice(0, 2000),
+          user_id: user.id,
+          p256dh: p256dh.slice(0, 200),
+          auth: auth.slice(0, 100),
+          device: typeof body.device === "string" ? body.device.slice(0, 200) : null,
+        },
+        { onConflict: "endpoint" },
+      );
+      if (error) {
+        console.error("Could not keep the subscription", error.message);
+        return json(500, { error: "That would not save. Try again." });
+      }
+      return json(200, { success: true });
+    }
+
+    if (action === "push_off") {
+      const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
+      if (!endpoint) return json(400, { error: "Nothing to turn off" });
+      // His own only. The endpoint is a long unguessable string, but a row
+      // keyed on it is still somebody's phone and not his to delete.
+      const { error } = await admin
+        .from("push_subscriptions")
+        .delete()
+        .eq("endpoint", endpoint)
+        .eq("user_id", user.id);
+      if (error) {
+        console.error("Could not forget the subscription", error.message);
+        return json(500, { error: "That would not save. Try again." });
+      }
+      return json(200, { success: true });
+    }
+
+    if (action === "push_test") {
+      const told = await tellPhones(admin, user.id, {
+        title: "Apexia VIP",
+        body: "Job alerts are on. A new job will reach you like this.",
+        url: "/driver",
+        tag: "alerts-test",
+      });
+      if (told.off) return json(503, { error: "The office has not switched alerts on yet" });
+      if (told.sent === 0) {
+        return json(502, { error: "Your phone did not take it. Turn alerts off and on again." });
+      }
+      return json(200, { success: true, sent: told.sent });
     }
 
     // --- The chauffeur's day ---

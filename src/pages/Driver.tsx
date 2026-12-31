@@ -28,6 +28,8 @@ import {
   Sun,
   IdCard,
   ChevronDown,
+  Bell,
+  BellOff,
 } from "lucide-react";
 import Header from "@/components/Header";
 import { useAuth } from "@/hooks/useAuth";
@@ -37,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { isInstalledApp } from "@/lib/appLinks";
+import { pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push";
 import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/lib/whereAmI";
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
@@ -256,6 +259,136 @@ export const WeekAhead = ({ diary }: { diary: DiaryEntry[] }) => {
         Sign on when you start, and the job you are working appears here.
       </p>
     </div>
+  );
+};
+
+/**
+ * Job alerts on this phone.
+ *
+ * Shown in both states, on duty and off, because the whole point is to be
+ * told about tomorrow's work before tomorrow. It is deliberately a button and
+ * not something that happens on load: a browser will not give a subscription
+ * without the person agreeing, and asking unprompted is how people refuse
+ * for good.
+ */
+const JobAlerts = () => {
+  const [state, setState] = useState<PushState | "working">("off");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void pushState().then((s) => {
+      if (live) {
+        setState(s);
+        setReady(true);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (!ready || state === "unsupported") return null;
+
+  const turnOn = async () => {
+    setState("working");
+    try {
+      const { key, available } = await callDriver({ action: "push_key" });
+      if (!available || typeof key !== "string") {
+        throw new Error("The office has not switched alerts on yet");
+      }
+      const phone = await turnOnPush(key);
+      await callDriver({ action: "push_on", ...phone });
+      setState("on");
+    } catch (err) {
+      setState(await pushState());
+      toast({
+        title: "Alerts not on",
+        description: err instanceof Error ? err.message : "Try again",
+        variant: "destructive",
+      });
+      return;
+    }
+    /*
+     * Proof rather than a promise, and kept apart from turning them on.
+     *
+     * A chauffeur told that alerts are on, who then hears nothing for a week,
+     * has no way of knowing which of the two happened. So one arrives now. If
+     * it does not, alerts are still genuinely on and that is what he is told:
+     * saying "not on" at this point would be the one thing that is untrue.
+     */
+    try {
+      await callDriver({ action: "push_test" });
+    } catch (err) {
+      toast({
+        title: "Alerts are on",
+        description:
+          err instanceof Error
+            ? `The test did not arrive: ${err.message}`
+            : "The test did not arrive",
+      });
+    }
+  };
+
+  const turnOff = async () => {
+    setState("working");
+    try {
+      const endpoint = await turnOffPush();
+      if (endpoint) await callDriver({ action: "push_off", endpoint });
+      setState("off");
+    } catch {
+      setState(await pushState());
+      toast({ title: "Not saved", description: "Try again", variant: "destructive" });
+    }
+  };
+
+  if (state === "blocked") {
+    return (
+      <div className="border border-border/60 px-3 py-2.5 flex items-start gap-2.5">
+        <BellOff className="w-3.5 h-3.5 text-smoke flex-none mt-0.5" strokeWidth={1.5} />
+        <p className="text-smoke text-[11px] leading-relaxed">
+          Job alerts are blocked on this phone. Turn notifications on for Apexia VIP in your
+          phone settings, then come back here.
+        </p>
+      </div>
+    );
+  }
+
+  if (state === "on") {
+    return (
+      <div className="border border-border/60 px-3 py-2.5 flex items-center gap-2.5">
+        <Bell className="w-3.5 h-3.5 text-champagne flex-none" strokeWidth={1.5} />
+        <p className="text-smoke text-[11px]">Job alerts on for this phone</p>
+        <button
+          type="button"
+          onClick={() => void turnOff()}
+          className="ml-auto text-smoke hover:text-foreground transition-colors text-[10px] tracking-[0.2em] uppercase"
+        >
+          Turn off
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={state === "working"}
+      onClick={() => void turnOn()}
+      className="w-full border border-champagne/40 px-3 py-3 flex items-center gap-2.5 text-left hover:border-champagne transition-colors disabled:opacity-60"
+    >
+      {state === "working" ? (
+        <Loader2 className="w-3.5 h-3.5 text-champagne flex-none animate-spin" />
+      ) : (
+        <Bell className="w-3.5 h-3.5 text-champagne flex-none" strokeWidth={1.5} />
+      )}
+      <span className="text-foreground text-xs">
+        Turn on job alerts
+        <span className="block text-smoke text-[11px] font-light">
+          Be told when a job lands, without opening the app
+        </span>
+      </span>
+    </button>
   );
 };
 
@@ -1281,6 +1414,8 @@ const Driver = () => {
               </span>
             )}
           </div>
+
+          <JobAlerts />
 
           {!onShift ? (
             /* Off duty there is nothing else to do, so signing on is the screen.

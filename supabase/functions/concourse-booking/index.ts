@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { phoneKey } from "../_shared/chauffeurMatch.ts";
+import { tellPhones } from "../_shared/tellPhone.ts";
+import { ukWhen } from "../_shared/notify.ts";
 
 /**
  * The desk's own bookings, so a chauffeur can see them.
@@ -87,6 +89,10 @@ const place = (v: unknown) => {
   if (!line1 && !postcode) return null;
   return { line1, town: "", postcode };
 };
+
+/** Where a job starts, short enough for a lock screen. */
+const whereFrom = (spot: ReturnType<typeof place>) =>
+  spot ? spot.postcode || spot.line1 : "";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -175,6 +181,52 @@ serve(async (req) => {
    * chauffeur the platform has no account for is still who the office sent
    * and the office should be able to see that on the job.
    */
+  /**
+   * Put the job on his phone.
+   *
+   * Until this existed a job allocated at the desk arrived in silence and was
+   * found whenever he next opened the app. Zed said so on 31 December and Faz
+   * asked the same morning whether a chauffeur gets told or has to keep
+   * looking, which is this.
+   *
+   * The passenger's name is deliberately left out. A notification shows on a
+   * locked phone, face up on a dashboard, and the people we carry are not
+   * names to be read over a shoulder. The reference, the time and the
+   * postcode are enough to know whether to open the app, and the app itself
+   * is behind his sign-in.
+   */
+  const alerted: string[] = [];
+  const alertChauffeur = async (
+    userId: string | null,
+    kind: "new" | "changed" | "off",
+    reference: string,
+    collectionAt: string | null,
+    from: string,
+  ) => {
+    if (!userId) return;
+    const when = ukWhen(collectionAt);
+    const where = from ? ` from ${from}` : "";
+    const message =
+      kind === "new"
+        ? {
+            title: `New job, ${when}`,
+            body: `${reference}${where}. Open the app to accept it.`,
+          }
+        : kind === "changed"
+          ? {
+              title: `Job changed, ${when}`,
+              body: `${reference}${where}. Check the new details.`,
+            }
+          : {
+              title: `Job called off, ${when}`,
+              body: `${reference}${where} is off. Nothing to do.`,
+            };
+    // On the reference, so a job moved three times is one line on his lock
+    // screen saying where it stands, not three saying where it stood
+    const told = await tellPhones(admin, userId, { ...message, url: "/driver", tag: reference });
+    if (told.sent > 0) alerted.push(reference);
+  };
+
   const allocationFor = async (one: Incoming, reference: string) => {
     const named = text(one.driverMobile, 40);
     const mine = named ? await chauffeurFor(named) : null;
@@ -204,6 +256,23 @@ serve(async (req) => {
       continue;
     }
 
+    /*
+     * What this job looked like a moment ago.
+     *
+     * Read before the write and used only to decide whether a phone should
+     * ring: a chauffeur who already has this job and still has it wants to
+     * hear about a changed time, not to be told again that it is his. One
+     * indexed read per booking, and the desk sends a handful at a time.
+     */
+    const { data: before } = await admin
+      .from("bookings")
+      .select("desk_driver_id, collection_at, pickup")
+      .eq("reference", reference)
+      .maybeSingle();
+    const wasWith = (before?.desk_driver_id as string | null) ?? null;
+    const wasAt = (before?.collection_at as string | null) ?? null;
+    const wasFrom = whereFrom(place(before?.pickup));
+
     /**
      * A stand down is a status, not a deletion. The chauffeur app leaves a
      * cancelled job out of the day, and the row has to stay so that the same
@@ -219,6 +288,8 @@ serve(async (req) => {
         refused.push({ reference, why: error.message });
       } else {
         written.push(reference);
+        // The one alert nobody should have to open the app to find
+        await alertChauffeur(wasWith, "off", reference, wasAt, wasFrom);
       }
       continue;
     }
@@ -239,9 +310,10 @@ serve(async (req) => {
      * prevent.
      */
     if (one.allocationOnly === true) {
+      const moving = await allocationFor(one, reference);
       const { data, error } = await admin
         .from("bookings")
-        .update(await allocationFor(one, reference))
+        .update(moving)
         .eq("reference", reference)
         .select("reference");
       if (error) {
@@ -252,6 +324,10 @@ serve(async (req) => {
         refused.push({ reference, why: "No such journey on the platform" });
       } else {
         written.push(reference);
+        // Somebody new is on it, so somebody new needs telling
+        if (moving.desk_driver_id && moving.desk_driver_id !== wasWith) {
+          await alertChauffeur(moving.desk_driver_id, "new", reference, wasAt, wasFrom);
+        }
       }
       continue;
     }
@@ -329,6 +405,19 @@ serve(async (req) => {
       refused.push({ reference, why: error.message });
     } else {
       written.push(reference);
+      /*
+       * Two different things worth a phone ringing, and they are not the same
+       * thing. A job landing on somebody for the first time is new work. The
+       * same job staying with him at a different time is an amendment, and a
+       * chauffeur who reads "new job" and recognises the reference will stop
+       * reading. So the wording follows which it is.
+       */
+      const now = allocation.desk_driver_id;
+      if (now && now !== wasWith) {
+        await alertChauffeur(now, "new", reference, row.collection_at, whereFrom(row.pickup));
+      } else if (now && wasAt && wasAt !== row.collection_at) {
+        await alertChauffeur(now, "changed", reference, row.collection_at, whereFrom(row.pickup));
+      }
     }
   }
 
@@ -337,5 +426,8 @@ serve(async (req) => {
     written,
     refused,
     unreachable,
+    // So the desk can see a phone was actually reached, not just that the
+    // journey saved. The quiet failure this whole link exists to prevent.
+    alerted,
   });
 });

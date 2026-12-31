@@ -122,7 +122,11 @@ describe("the desk booking door", () => {
     expect(src).toContain("one.allocationOnly === true");
     const branch = src.slice(src.indexOf("one.allocationOnly === true"));
     const body = branch.slice(0, branch.indexOf("continue;"));
-    expect(body).toContain(".update(await allocationFor(one, reference))");
+    // The update carries the two desk columns and nothing else, however the
+    // value gets there: it is held in a variable now so the alert beneath can
+    // see who the job moved to
+    expect(body).toContain("await allocationFor(one, reference)");
+    expect(body).toContain(".update(moving)");
     expect(body).toContain('.eq("reference", reference)');
     expect(body).not.toContain("upsert");
     expect(body).not.toContain("vehicle");

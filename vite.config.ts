@@ -43,6 +43,12 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        /*
+         * Job alerts live in their own file and are pulled into the generated
+         * worker here. A chauffeur has to be told about a job when the app is
+         * shut, which is the one thing only a service worker can do.
+         */
+        importScripts: ["/push-sw.js"],
         // The app is online-first (bookings, auth); cache the shell only
         navigateFallback: "/index.html",
         // Contact cards are plain static pages served straight from the domain.
