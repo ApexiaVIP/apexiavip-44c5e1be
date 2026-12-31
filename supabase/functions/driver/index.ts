@@ -1129,6 +1129,9 @@ Deno.serve(async (req) => {
           expiresOn: typeof body.expiresOn === "string" ? body.expiresOn.trim() : "",
           fileName: typeof body.fileName === "string" ? body.fileName.slice(0, 120) : "document.jpg",
           fileMime: typeof body.fileMime === "string" ? body.fileMime : "image/jpeg",
+          // Faz, 31 December: a licence is two pictures. Anything that is not
+          // the word "back" is the front, so an older app keeps working.
+          side: body.side === "back" ? "back" : "front",
           file,
         }),
       });

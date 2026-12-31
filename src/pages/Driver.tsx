@@ -44,7 +44,7 @@ import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/l
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { STANDING_BY_EVERY_MS, isFinished, splitJobs } from "@/lib/driverQueue";
+import { STANDING_BY_EVERY_MS, byDay, isFinished, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -583,6 +583,11 @@ const Driver = () => {
   /* Which job still to come the chauffeur has opened to read. One at a time,
      and never with anything on it to press: this is the week ahead, not work. */
   const [reading, setReading] = useState("");
+  /* How far ahead he is looking. Faz asked on 31 December for the same today,
+     this week and this month the office has. Today is the section above this
+     one, so these narrow what is still to come. A week to begin with: a
+     chauffeur opening the app wants to know about tomorrow, not about March. */
+  const [span, setSpan] = useState<Span>("week");
   /** A note being written, and a note being changed. */
   const [noteText, setNoteText] = useState("");
   /** The job a chauffeur is in the middle of turning down, and why. */
@@ -665,6 +670,18 @@ const Driver = () => {
   // One job in hand, the rest waiting, the finished ones out of the way. A job
   // cleared here stays cleared even if a refresh has not caught up.
   const { current, queue, done } = splitJobs((data?.jobs ?? []) as Job[], clearedHere);
+
+  /*
+   * What is still to come, narrowed to how far ahead he is looking, and
+   * gathered under the day each one collects on.
+   *
+   * Faz's other idea was a calendar with the days that have jobs on them
+   * highlighted. A month grid on a phone costs most of the screen to say what
+   * a list of days says in a line each, so the days are the headings and a
+   * day with nothing on it simply is not there.
+   */
+  const ahead = queue.filter((j) => withinSpan(j.collection_at, span));
+  const aheadByDay = byDay(ahead);
 
   // While a job is actually running, the phone reports where the car is, so
   // the passenger sees it move instead of watching a pin that never changes.
@@ -1724,11 +1741,55 @@ const Driver = () => {
               {/* Still to come. Shown, but not workable until its turn. */}
               {queue.length > 0 && (
                 <div className="pt-2">
-                  <p className="text-smoke text-[10px] tracking-[0.2em] uppercase mb-3">
-                    {queue.length} still to come
-                  </p>
+                  <div className="flex items-baseline gap-3 mb-3">
+                    <p className="text-smoke text-[10px] tracking-[0.2em] uppercase">
+                      {ahead.length} still to come
+                    </p>
+                    {/* Faz, 31 December: the same today, this week and this
+                        month the office has. Today is the section above. */}
+                    <div className="ml-auto flex items-center gap-1">
+                      {([
+                        ["week", "Week"],
+                        ["month", "Month"],
+                        ["all", "All"],
+                      ] as [Span, string][]).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setSpan(value)}
+                          aria-pressed={span === value}
+                          className={`px-2.5 py-1 text-[10px] tracking-[0.15em] uppercase border transition-colors ${
+                            span === value
+                              ? "border-champagne text-champagne"
+                              : "border-border/60 text-smoke"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Nothing in the span chosen, but something beyond it.
+                      Said plainly rather than left looking like no work. */}
+                  {ahead.length === 0 && (
+                    <p className="text-smoke text-xs font-light mb-3">
+                      Nothing in the next {span === "week" ? "week" : "month"}.
+                      Your next is {ukDay(queue[0].collection_at)}.
+                    </p>
+                  )}
+
+                  {aheadByDay.map(([day, jobs]) => (
+                    <div key={day} className="mb-3">
+                      <p className="text-smoke/70 text-[10px] tracking-[0.2em] uppercase mb-1.5">
+                        {day === "no-date"
+                          ? "Day still to be confirmed"
+                          : `${ukDay(jobs[0].collection_at)} · ${jobs.length} ${
+                              jobs.length === 1 ? "job" : "jobs"
+                            }`}
+                      </p>
                   <ul className="space-y-2">
-                    {queue.map((j) => (
+                    {jobs.map((j) => (
                       <li key={j.reference} className="border border-border/60">
                         <button
                           type="button"
@@ -1795,6 +1856,8 @@ const Driver = () => {
                       </li>
                     ))}
                   </ul>
+                    </div>
+                  ))}
                 </div>
               )}
 

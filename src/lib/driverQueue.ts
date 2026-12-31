@@ -91,3 +91,72 @@ export const isWorkable = <T extends QueueJob>(
  * While a job is running the job's own reporting takes over and this stops.
  */
 export const STANDING_BY_EVERY_MS = 3 * 60 * 1000;
+
+/**
+ * How far ahead a chauffeur is looking.
+ *
+ * Faz, 31 December: "you've got on the concourse today, this week, and this
+ * month. Can you do the same on the drivers' app?" The job in hand is already
+ * its own section at the top, so these narrow what is still to come.
+ */
+export type Span = "week" | "month" | "all";
+
+/** Midnight in London at the start of the day this instant falls in. */
+const londonMidnight = (at: Date): Date => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(at);
+  return new Date(`${parts}T00:00:00Z`);
+};
+
+/** The London day a job collects on, as YYYY-MM-DD, for grouping and counting. */
+export const londonDay = (iso: string | null | undefined, now = new Date()): string =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(iso ? new Date(iso) : now);
+
+/**
+ * Whether a job falls inside the span being looked at.
+ *
+ * Counted in whole days from today rather than to the end of a calendar week,
+ * because a chauffeur asking "this week" on a Saturday means the next seven
+ * days and not the fourteen hours left of this one. A job with no collection
+ * time is always shown: the office is still filling those in and hiding one
+ * behind a date it does not have is how a job goes unnoticed.
+ */
+export const withinSpan = (
+  iso: string | null | undefined,
+  span: Span,
+  now = new Date(),
+): boolean => {
+  if (span === "all" || !iso) return true;
+  const days = span === "week" ? 7 : 31;
+  const start = londonMidnight(now);
+  const at = londonMidnight(new Date(iso));
+  if (at.getTime() < start.getTime()) return true;
+  return (at.getTime() - start.getTime()) / 86400000 < days;
+};
+
+/**
+ * The jobs still to come, gathered under the day they collect on.
+ *
+ * Faz's other idea was a calendar highlighting the days with jobs on them. A
+ * month grid on a phone costs most of the screen to say what a list of days
+ * says in a line each, so the days themselves are the headings and a day with
+ * nothing on it simply is not there.
+ */
+export const byDay = <T extends QueueJob>(jobs: T[], now = new Date()) => {
+  const days = new Map<string, T[]>();
+  for (const job of jobs) {
+    const key = job.collection_at ? londonDay(job.collection_at, now) : "no-date";
+    const held = days.get(key);
+    if (held) held.push(job);
+    else days.set(key, [job]);
+  }
+  // A job with no time yet sits at the end rather than at some imagined date
+  return [...days.entries()].sort(([a], [b]) =>
+    a === "no-date" ? 1 : b === "no-date" ? -1 : a.localeCompare(b),
+  );
+};

@@ -14,6 +14,15 @@ import { useRef, useState } from "react";
  * to send the right one over the top of it.
  */
 
+/**
+ * The ones that are two pictures, not one.
+ *
+ * Faz, 31 December: "the driving licence: it should be the front and the back
+ * pictures." The half that decides whether somebody may carry a passenger,
+ * the categories and the endorsements, is on the back.
+ */
+const TWO_SIDED = ["DVLA licence"];
+
 const KINDS = [
   "Private hire badge",
   "DVLA licence",
@@ -95,6 +104,9 @@ export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  /* Which side is being photographed. A ref rather than state because it is
+     read by the picker's own change event and never drawn on the screen. */
+  const side = useRef<"front" | "back">("front");
 
   const named = kind === "Other" ? other.trim() : kind;
 
@@ -114,20 +126,28 @@ export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
       if (ready.data.length * 0.75 > MAX_BYTES) {
         throw new Error("That file is too big to send. Photograph it instead of scanning it.");
       }
+      const back = side.current === "back";
       await send({
         action: "document_send",
         kind: named,
-        reference,
-        expiresOn,
+        // The back carries neither: they belong to the document, and the
+        // front is where the office reads them from.
+        reference: back ? "" : reference,
+        expiresOn: back ? "" : expiresOn,
         fileName: ready.name,
         fileMime: ready.mime,
         file: ready.data,
+        side: side.current,
       });
-      setDone(`${named} sent to the office.`);
-      setOpen(false);
-      setOther("");
-      setExpiresOn("");
-      setReference("");
+      setDone(`${named}${back ? ", the back of it," : ""} sent to the office.`);
+      // A two sided document is left open, because he is about to send the
+      // other half and closing the panel under him means starting again.
+      if (!TWO_SIDED.includes(named)) {
+        setOpen(false);
+        setOther("");
+        setExpiresOn("");
+        setReference("");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "That did not send");
     } finally {
@@ -241,14 +261,44 @@ export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
           />
 
           <div className="flex gap-3">
+            {TWO_SIDED.includes(named) ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    side.current = "front";
+                    picker.current?.click();
+                  }}
+                  className="flex-1 border border-champagne text-champagne hover:bg-champagne hover:text-background transition-colors py-3 text-[10px] tracking-[0.2em] uppercase disabled:opacity-50"
+                >
+                  {busy ? "Sending" : "The front"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    side.current = "back";
+                    picker.current?.click();
+                  }}
+                  className="flex-1 border border-champagne text-champagne hover:bg-champagne hover:text-background transition-colors py-3 text-[10px] tracking-[0.2em] uppercase disabled:opacity-50"
+                >
+                  {busy ? "Sending" : "The back"}
+                </button>
+              </>
+            ) : (
             <button
               type="button"
               disabled={busy}
-              onClick={() => picker.current?.click()}
+              onClick={() => {
+                side.current = "front";
+                picker.current?.click();
+              }}
               className="flex-1 border border-champagne text-champagne hover:bg-champagne hover:text-background transition-colors py-3 text-[10px] tracking-[0.2em] uppercase disabled:opacity-50"
             >
               {busy ? "Sending" : "Photograph it"}
             </button>
+            )}
             <button
               type="button"
               disabled={busy}
