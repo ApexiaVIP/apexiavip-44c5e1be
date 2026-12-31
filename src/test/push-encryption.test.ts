@@ -135,7 +135,7 @@ describe("proving who the message is from", () => {
     const good = await crypto.subtle.verify(
       { name: "ECDSA", hash: "SHA-256" },
       pub,
-      fromB64url(signature),
+      new Uint8Array(fromB64url(signature)),
       new TextEncoder().encode(`${head}.${claim}`),
     );
     expect(good).toBe(true);
