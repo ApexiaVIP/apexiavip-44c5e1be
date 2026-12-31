@@ -1546,6 +1546,23 @@ const Driver = () => {
                     );
                   })()}
                 </>
+              ) : queue.length > 0 ? (
+                /* Nothing on today, but something later in the week. Said
+                   plainly, because the alternative was handing him the next
+                   job whatever day it was on and hoping he noticed. The jobs
+                   themselves are listed below, with their days on them. */
+                <div className="border border-border p-8 text-center">
+                  {done.length > 0 && (
+                    <CheckCheck className="w-6 h-6 text-champagne mx-auto mb-3" strokeWidth={1.5} />
+                  )}
+                  <p className="text-foreground text-sm mb-2">
+                    {done.length > 0 ? "Nothing else today" : "No jobs today"}
+                  </p>
+                  <p className="text-smoke text-xs font-light leading-relaxed max-w-sm mx-auto">
+                    Your next is {ukDay(queue[0].collection_at)} at {ukTime(queue[0].collection_at)}.
+                    It is below, and it is not yours to start until the day itself.
+                  </p>
+                </div>
               ) : done.length > 0 ? (
                 <div className="border border-border p-8 text-center">
                   <CheckCheck className="w-6 h-6 text-champagne mx-auto mb-3" strokeWidth={1.5} />

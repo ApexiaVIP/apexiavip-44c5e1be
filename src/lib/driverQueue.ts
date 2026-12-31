@@ -8,6 +8,7 @@
 export interface QueueJob {
   reference: string;
   driver_status: string | null;
+  collection_at?: string | null;
 }
 
 export const FINISHED = "clear";
@@ -28,15 +29,48 @@ export const NO_SHOW = "no_show";
 export const isFinished = (status: string | null | undefined) =>
   status === FINISHED || status === NO_SHOW;
 
+/**
+ * Whether a job is on today, judged in London rather than wherever the phone
+ * happens to think it is.
+ *
+ * A job with no collection time counts as today. The office is still filling
+ * those in, and a chauffeur standing at a kerb with a job in front of him
+ * must be able to work it. Refusing him the buttons over a blank field would
+ * be a worse fault than the one this guards against.
+ */
+const dueToday = (iso: string | null | undefined): boolean => {
+  if (!iso) return true;
+  const london = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+  return london(new Date(iso)) === london(new Date());
+};
+
+/**
+ * Whether a job is the chauffeur's to work right now.
+ *
+ * Under way beats the calendar: a job collecting at half eleven at night is
+ * still his at one in the morning, and nothing should take the buttons off
+ * him halfway through a run because the date rolled over.
+ */
+export const inHand = <T extends QueueJob>(job: T): boolean =>
+  !!job.driver_status || dueToday(job.collection_at);
+
 export const splitJobs = <T extends QueueJob>(jobs: T[], clearedHere: string[] = []) => {
   const finished = (job: T) =>
     isFinished(job.driver_status) || clearedHere.includes(job.reference);
   const live = jobs.filter((j) => !finished(j));
+  /*
+   * The day's work ends at the day. Until now the earliest unfinished job
+   * became the one in hand whatever date it was on, so a chauffeur opening
+   * the app on Wednesday was handed Sunday's job with every button live: one
+   * mis-tap and the office and the passenger are both told a car is on its
+   * way, four days early. The office asked for this the morning they saw it.
+   */
+  const current = live.find(inHand) ?? null;
   return {
     /** The only job the chauffeur may act on */
-    current: live[0] ?? null,
+    current,
     /** Visible, but not workable until its turn */
-    queue: live.slice(1),
+    queue: live.filter((j) => j.reference !== current?.reference),
     done: jobs.filter(finished),
   };
 };
