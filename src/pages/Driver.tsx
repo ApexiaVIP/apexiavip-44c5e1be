@@ -27,6 +27,7 @@ import {
   UserX,
   Sun,
   IdCard,
+  ChevronDown,
 } from "lucide-react";
 import Header from "@/components/Header";
 import { useAuth } from "@/hooks/useAuth";
@@ -446,6 +447,9 @@ const Driver = () => {
   const [waitFix, setWaitFix] = useState<{ lat?: number; lng?: number }>({});
   const [locating, setLocating] = useState(false);
   const [showEarlier, setShowEarlier] = useState(false);
+  /* Which job still to come the chauffeur has opened to read. One at a time,
+     and never with anything on it to press: this is the week ahead, not work. */
+  const [reading, setReading] = useState("");
   /** A note being written, and a note being changed. */
   const [noteText, setNoteText] = useState("");
   /** The job a chauffeur is in the middle of turning down, and why. */
@@ -1590,17 +1594,69 @@ const Driver = () => {
                   </p>
                   <ul className="space-y-2">
                     {queue.map((j) => (
-                      <li
-                        key={j.reference}
-                        className="border border-border/60 px-3 py-2.5 flex items-baseline gap-3 text-xs"
-                      >
-                        <span className="font-mono text-smoke/70 flex-none">
-                          {ukWhen(j.collection_at)}
-                        </span>
-                        <span className="text-foreground truncate">{j.name}</span>
-                        <span className="text-smoke ml-auto flex-none">
-                          {j.pickup?.postcode || addressLine(j.pickup)}
-                        </span>
+                      <li key={j.reference} className="border border-border/60">
+                        <button
+                          type="button"
+                          onClick={() => setReading((r) => (r === j.reference ? "" : j.reference))}
+                          aria-expanded={reading === j.reference}
+                          className="w-full px-3 py-2.5 flex items-baseline gap-3 text-xs text-left"
+                        >
+                          <span className="font-mono text-smoke/70 flex-none">
+                            {ukWhen(j.collection_at)}
+                          </span>
+                          <span className="text-foreground truncate">{j.name}</span>
+                          <span className="text-smoke ml-auto flex-none">
+                            {j.pickup?.postcode || addressLine(j.pickup)}
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-smoke flex-none transition-transform ${
+                              reading === j.reference ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+
+                        {/* Everything he needs to plan around it, and nothing
+                            he can press. The office asked for this the day a
+                            job four days out was handed over with the route
+                            and every step button live on it. */}
+                        {reading === j.reference && (
+                          <div className="px-3 pb-3 space-y-2 text-xs border-t border-border/60 pt-3">
+                            <p className="flex items-start gap-2 text-smoke">
+                              <MapPin className="w-3.5 h-3.5 text-champagne flex-none mt-0.5" />
+                              <span>
+                                {addressLine(j.pickup) || "Pickup"}
+                                {j.pickup?.postcode ? ` · ${j.pickup.postcode}` : ""}
+                              </span>
+                            </p>
+                            {j.journey_type === "hourly" ? (
+                              <p className="flex items-start gap-2 text-champagne">
+                                <Clock className="w-3.5 h-3.5 flex-none mt-0.5" />
+                                <span>
+                                  At your passenger's direction
+                                  {j.as_directed_hours ? ` · ${j.as_directed_hours} hours` : ""}
+                                </span>
+                              </p>
+                            ) : (
+                              <p className="flex items-start gap-2 text-smoke">
+                                <ArrowRight className="w-3.5 h-3.5 flex-none mt-0.5" />
+                                <span>
+                                  {addressLine(j.dropoff) || "Destination"}
+                                  {j.dropoff?.postcode ? ` · ${j.dropoff.postcode}` : ""}
+                                </span>
+                              </p>
+                            )}
+                            <p className="text-smoke/80">
+                              {j.vehicle}
+                              {j.passengers ? ` · ${j.passengers} up` : ""}
+                              {j.bags ? ` · ${j.bags} bag${j.bags === 1 ? "" : "s"}` : ""}
+                            </p>
+                            {j.notes && <p className="text-smoke/80 leading-relaxed">{j.notes}</p>}
+                            <p className="text-smoke/60 pt-1">
+                              {ukDay(j.collection_at)}, so there is nothing to press on it yet.
+                              It becomes yours to work on the morning itself.
+                            </p>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

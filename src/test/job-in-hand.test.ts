@@ -12,6 +12,8 @@
  * So the day is the boundary, with two deliberate exceptions below.
  */
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { inHand, splitJobs } from "@/lib/driverQueue";
 
 const at = (hoursFromNow: number) =>
@@ -69,5 +71,45 @@ describe("a chauffeur with nothing on today", () => {
     expect(current).toBeNull();
     expect(queue.map((j) => j.reference)).toEqual(["SUNDAY"]);
     expect(finished.map((j) => j.reference)).toEqual(["DONE"]);
+  });
+});
+
+describe("reading a job that is still to come", () => {
+  const screen = readFileSync(resolve(__dirname, "../..", "src/pages/Driver.tsx"), "utf8");
+  const panel = (() => {
+    const from = screen.indexOf("{reading === j.reference && (");
+    expect(from, "the forward job has no detail panel").toBeGreaterThan(-1);
+    return screen.slice(from, screen.indexOf("</li>", from));
+  })();
+
+  it("opens on a tap, so he can plan around it", () => {
+    expect(screen).toContain('aria-expanded={reading === j.reference}');
+    expect(panel).toContain("addressLine(j.pickup)");
+    expect(panel).toContain("j.vehicle");
+  });
+
+  it("carries nothing he can press", () => {
+    // This is the whole point of the panel. A job days out must be readable
+    // and inert: no route handed to Waze, no step, no note, no answer.
+    for (const action of [
+      "startDrive",
+      "NavigateRow",
+      "respond(",
+      "addNote",
+      "setDestination",
+      "bigButtons",
+      "stepRail",
+      "report(",
+    ]) {
+      expect(panel, `the forward job panel offers ${action}`).not.toContain(action);
+    }
+  });
+
+  it("says plainly why there is nothing to press", () => {
+    expect(panel).toContain("nothing to press on it yet");
+  });
+
+  it("shows only one at a time", () => {
+    expect(screen).toContain('setReading((r) => (r === j.reference ? "" : j.reference))');
   });
 });
