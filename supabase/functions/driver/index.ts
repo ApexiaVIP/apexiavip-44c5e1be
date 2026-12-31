@@ -523,7 +523,7 @@ Deno.serve(async (req) => {
       // Only the chauffeur the job belongs to may move it on
       const { data: job } = await admin
         .from("bookings")
-        .select("reference, driver_id, desk_driver_id, driver_moment, corporate, user_id, name, phone, collection_at, vehicle")
+        .select("reference, driver_id, desk_driver_id, driver_moment, corporate, user_id, name, phone, collection_at, vehicle, driver_status")
         .eq("reference", reference)
         .maybeSingle();
       if (!belongsTo(job, user.id)) {
@@ -532,6 +532,27 @@ Deno.serve(async (req) => {
       // belongsTo already answers false for a missing job; this only tells the
       // type checker what the guard above has already established.
       if (!job) return json(403, { error: "That job is not assigned to you" });
+
+      // A job is not workable before its day. The screen already knows this,
+      // but a chauffeur on an older build of the app is still shown the
+      // buttons, and one mis-tap tells the desk and the passenger that a car
+      // is on its way days early. The only way back from that is a phone
+      // call, so the rule is kept here too, where no app can get round it.
+      //
+      // Two exceptions, matching the screen exactly: a job already under way
+      // stays his past midnight, and a job with no collection time counts as
+      // today because the office is still filling those in. Accepting a job
+      // is not starting it, so it does not count as under way.
+      const started = ["en_route", "arrived", "pob", "waiting"]
+        .includes(String(job.driver_status ?? ""));
+      const londonDay = (d: Date) => d.toLocaleDateString("en-GB", { timeZone: "Europe/London" });
+      const onItsDay = !job.collection_at
+        || londonDay(new Date(job.collection_at as string)) === londonDay(new Date());
+      if (!started && !onItsDay) {
+        return json(409, {
+          error: "That job is not until its own day. Nothing has been sent to the office.",
+        });
+      }
 
       // A job cannot be worked off duty. The shift clock is the timesheet, so
       // a job progressed without one would be hours nobody is paid for.

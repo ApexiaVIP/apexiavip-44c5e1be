@@ -45,6 +45,30 @@ describe("the job in hand", () => {
     // blank field would be the worse fault.
     expect(inHand(job("A", null, null))).toBe(true);
   });
+
+  /*
+   * Faz accepted Sunday's job on the Wednesday, which is exactly what the
+   * accept button is for, and it put the job straight back in his hands with
+   * every step button live: the one thing the day boundary was built to stop.
+   * Saying yes to work is not starting it.
+   */
+  it("is not a later job just because he has accepted it", () => {
+    expect(inHand(job("A", "accepted", at(24 * 4)))).toBe(false);
+  });
+
+  it("is not a later job he has been sent but not answered", () => {
+    expect(inHand(job("A", "sent", at(24 * 4)))).toBe(false);
+  });
+
+  it("is still today's job once he has accepted it", () => {
+    expect(inHand(job("A", "accepted", new Date().toISOString()))).toBe(true);
+  });
+
+  it("stays his mid-run at every step, not only on board", () => {
+    for (const step of ["en_route", "arrived", "pob", "waiting"]) {
+      expect(inHand(job("A", step, at(-3)))).toBe(true);
+    }
+  });
 });
 
 describe("a chauffeur with nothing on today", () => {
@@ -111,5 +135,48 @@ describe("reading a job that is still to come", () => {
 
   it("shows only one at a time", () => {
     expect(screen).toContain('setReading((r) => (r === j.reference ? "" : j.reference))');
+  });
+});
+
+/*
+ * The same rule on the server.
+ *
+ * The screen has refused a future job since 31 December, but every chauffeur
+ * on an iPhone is running the build from the night before and still sees the
+ * buttons. A guard that lives only in the app protects nobody who has not
+ * updated, which on iOS is everybody until Apple approves the next release.
+ */
+describe("the day rule on the server", () => {
+  const fn = readFileSync(
+    resolve(__dirname, "../../supabase/functions/driver/index.ts"),
+    "utf8",
+  );
+  const progress = fn.slice(fn.indexOf('if (action === "progress")'));
+
+  it("knows what day the job is on", () => {
+    expect(progress).toContain("driver_status");
+    expect(progress.slice(0, 2000)).toContain("collection_at");
+  });
+
+  it("turns away a job that is not on its day", () => {
+    expect(progress).toContain("!started && !onItsDay");
+    expect(progress).toContain("Nothing has been sent to the office");
+  });
+
+  it("judges the day in London, not wherever the server is", () => {
+    expect(progress).toContain('timeZone: "Europe/London"');
+  });
+
+  it("still lets a job under way run past midnight", () => {
+    expect(progress).toContain('["en_route", "arrived", "pob", "waiting"]');
+  });
+
+  it("counts a job with no collection time as today", () => {
+    expect(progress).toContain("!job.collection_at");
+  });
+
+  it("refuses before it writes anything", () => {
+    expect(progress.indexOf("!started && !onItsDay"))
+      .toBeLessThan(progress.indexOf("driver_status: kind"));
   });
 });

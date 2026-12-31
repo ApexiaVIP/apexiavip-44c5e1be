@@ -45,14 +45,27 @@ const dueToday = (iso: string | null | undefined): boolean => {
 };
 
 /**
+ * The steps that mean a chauffeur is actually working the job.
+ *
+ * Deliberately not "has any status at all". Being sent a job and saying yes
+ * to it are answers about a future day, not the start of a run.
+ */
+const UNDER_WAY = ["en_route", "arrived", "pob", "waiting"];
+
+/**
  * Whether a job is the chauffeur's to work right now.
  *
  * Under way beats the calendar: a job collecting at half eleven at night is
  * still his at one in the morning, and nothing should take the buttons off
  * him halfway through a run because the date rolled over.
+ *
+ * Accepting is not starting. Faz accepted Sunday's job on the Wednesday,
+ * which is precisely what the accept button is for, and because any status
+ * at all counted as under way it handed the job straight back to him with
+ * every step button live: the exact thing the day boundary exists to stop.
  */
 export const inHand = <T extends QueueJob>(job: T): boolean =>
-  !!job.driver_status || dueToday(job.collection_at);
+  UNDER_WAY.includes(job.driver_status ?? "") || dueToday(job.collection_at);
 
 export const splitJobs = <T extends QueueJob>(jobs: T[], clearedHere: string[] = []) => {
   const finished = (job: T) =>
