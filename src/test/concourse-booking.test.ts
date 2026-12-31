@@ -58,7 +58,11 @@ describe("the desk booking door", () => {
   });
 
   it("writes on the reference, so an amendment moves the one row", () => {
-    expect(src).toMatch(/\.upsert\(row, \{ onConflict: "reference" \}\)/);
+    // Every write of a journey goes in on the reference. Anything else
+    // leaves a stale copy of the booking beside the corrected one.
+    const writes = src.match(/\.upsert\([^)]*\)/g) ?? [];
+    expect(writes.length).toBeGreaterThan(0);
+    for (const write of writes) expect(write).toContain('onConflict: "reference"');
   });
 
   it("never writes driver_id, because who is driving is Dispatch's answer", () => {
@@ -84,7 +88,11 @@ describe("the desk booking door", () => {
   });
 
   it("still writes the journey when the allocation columns are not there yet", () => {
-    expect(src).toMatch(/upsert\(row, \{ onConflict: "reference" \}\)/);
+    // The retry drops the allocation and keeps the journey, because a column
+    // that has not migrated yet must not take the booking down with it. It
+    // keeps the member too: losing them here would save the journey and
+    // still leave the client unable to see it.
+    expect(src).toMatch(/upsert\(\{ \.\.\.row, \.\.\.owner \}, \{ onConflict: "reference" \}\)/);
     expect(src).toContain("Wrote the booking without the desk allocation");
   });
 

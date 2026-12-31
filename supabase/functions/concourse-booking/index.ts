@@ -59,6 +59,7 @@ interface Incoming {
   name?: unknown;
   phone?: unknown;
   email?: unknown;
+  memberEmail?: unknown;
   travelDate?: unknown;
   collectionAt?: unknown;
   vehicle?: unknown;
@@ -156,6 +157,59 @@ serve(async (req) => {
     return chauffeursByNumber.get(key) ?? null;
   };
 
+  /**
+   * Which member account a journey belongs to, by their login email.
+   *
+   * Iman, 31 December: a client's assistant books for the chairman and his
+   * guests, and the journeys the office keys in at the desk instead were
+   * invisible to her. A member sees only the rows their own account owns, so
+   * a booking that arrives owning nobody is seen by nobody.
+   *
+   * Matched on email and never on telephone number. A desk booking carries
+   * the passenger's number, which for a guest of the chairman's is not the
+   * person who should be watching the car, and putting one client's journey
+   * in another client's app is far worse than the fault being fixed. An email
+   * is the member's own login and nobody else's.
+   *
+   * Read once per request however many bookings are in it, and not at all
+   * when none of them names a member.
+   */
+  let membersByEmail: Map<string, string> | null = null;
+  const memberFor = async (email: string): Promise<string | null> => {
+    const key = email.trim().toLowerCase();
+    if (!key || !key.includes("@")) return null;
+    if (membersByEmail === null) {
+      membersByEmail = new Map();
+      const shared = new Set<string>();
+      const { data, error } = await admin
+        .from("profiles")
+        .select("id, email, is_driver");
+      if (error) {
+        // Never fail the booking over this. A journey that reaches the
+        // chauffeur but not the member's screen is a nuisance; one that
+        // reaches nobody is a car that does not turn up.
+        console.error("Could not read the member list", error.message);
+        return null;
+      }
+      for (const person of (data ?? []) as { id: string; email: string | null; is_driver: boolean | null }[]) {
+        // A chauffeur is not a member. Their own app is the driving one, and
+        // giving them a passenger's view of a job they are on is not this.
+        if (person.is_driver) continue;
+        const k = (person.email ?? "").trim().toLowerCase();
+        if (!k) continue;
+        if (membersByEmail.has(k)) shared.add(k);
+        membersByEmail.set(k, person.id);
+      }
+      // One address on two accounts is somebody's duplicate, and guessing
+      // between them shows a journey to the wrong person. Neither is used.
+      for (const k of shared) {
+        console.error("Two accounts share an email, so neither is matched:", k);
+        membersByEmail.delete(k);
+      }
+    }
+    return membersByEmail.get(key) ?? null;
+  };
+
   const written: string[] = [];
   const refused: { reference: string; why: string }[] = [];
   /**
@@ -167,6 +221,14 @@ serve(async (req) => {
    * does not arrive. Concourse can put it in front of the person who typed it.
    */
   const unreachable: { reference: string; name: string }[] = [];
+  /**
+   * A member named on a booking that no account answers to.
+   *
+   * The same quiet failure as an unreachable chauffeur, one screen along: the
+   * office types an address, the journey saves, and the client still cannot
+   * see it. Said back so the desk finds out at the moment it can fix it.
+   */
+  const unknownMembers: { reference: string; email: string }[] = [];
 
   /**
    * Who the desk has put on it, kept apart from driver_id.
@@ -380,6 +442,22 @@ serve(async (req) => {
 
     const allocation = await allocationFor(one, reference);
 
+    /*
+     * Whose app shows this journey.
+     *
+     * Absent unless the desk named somebody, and deliberately so: this is an
+     * upsert, and writing a null over a row the member created themselves
+     * would take their own booking off their own screen. An address that
+     * matches nobody is reported rather than guessed at.
+     */
+    const namedMember = text(one.memberEmail, 200);
+    let owner: Record<string, string> = {};
+    if (namedMember) {
+      const found = await memberFor(namedMember);
+      if (found) owner = { user_id: found };
+      else unknownMembers.push({ reference, email: namedMember });
+    }
+
     /**
      * On the reference, so the desk amending a journey moves the one row
      * rather than leaving a stale copy beside it. driver_id is never written
@@ -392,9 +470,9 @@ serve(async (req) => {
      * whole write, which would take the booking down with it, so the journey
      * goes either way and only the allocation waits.
      */
-    let error = (await admin.from("bookings").upsert({ ...row, ...allocation }, { onConflict: "reference" })).error;
+    let error = (await admin.from("bookings").upsert({ ...row, ...owner, ...allocation }, { onConflict: "reference" })).error;
     if (error) {
-      const retry = await admin.from("bookings").upsert(row, { onConflict: "reference" });
+      const retry = await admin.from("bookings").upsert({ ...row, ...owner }, { onConflict: "reference" });
       if (!retry.error) {
         console.error("Wrote the booking without the desk allocation", reference, error.message);
         error = null;
@@ -426,6 +504,7 @@ serve(async (req) => {
     written,
     refused,
     unreachable,
+    unknownMembers,
     // So the desk can see a phone was actually reached, not just that the
     // journey saved. The quiet failure this whole link exists to prevent.
     alerted,
