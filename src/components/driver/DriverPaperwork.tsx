@@ -92,9 +92,25 @@ const shrink = (file: File) =>
 export interface DriverPaperworkProps {
   /** The page's own call into the driver function, so this stays a form. */
   send: (body: Record<string, unknown>) => Promise<unknown>;
+  /**
+   * Out of the way, but still there.
+   *
+   * Faz, New Year's Day: "on the drivers app, I don't have anywhere to input
+   * my details as a driver or to update my driving licence/passport. Is that
+   * because I am admin?" It was not because he is admin. This was taken off
+   * the screen altogether whenever a job was in hand, so a chauffeur with
+   * work on could not reach his own paperwork at all, and there is nowhere
+   * else to reach it from: a chauffeur who is not also an admin has one
+   * screen and no tab bar.
+   *
+   * Nothing should compete with the job in front of him, which was the right
+   * instinct and the wrong remedy. Quiet is the remedy: a heading and a
+   * button, no explanation, at the bottom where it always was.
+   */
+  quiet?: boolean;
 }
 
-export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
+export const DriverPaperwork = ({ send, quiet = false }: DriverPaperworkProps) => {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState(KINDS[0]);
   const [other, setOther] = useState("");
@@ -175,7 +191,9 @@ export const DriverPaperwork = ({ send }: DriverPaperworkProps) => {
         )}
       </div>
 
-      {!open && !done && (
+      {/* The explanation is for somebody with a minute. While a job is in
+          front of them this is a heading and a button and nothing else. */}
+      {!open && !done && !quiet && (
         <p className="text-smoke text-xs font-light leading-relaxed">
           Photograph your badge, licence or insurance and it goes straight to the office. A new one
           replaces the one they hold, so a renewal takes your expiry date with it.

@@ -43,3 +43,32 @@ describe("sending the back of a licence", () => {
     expect(fn).toContain('side: body.side === "back" ? "back" : "front"');
   });
 });
+
+/**
+ * Reaching your own paperwork with a job on.
+ *
+ * Faz, New Year's Day: "on the drivers app, I don't have anywhere to input my
+ * details as a driver or to update my driving licence/passport. Is that
+ * because I am admin?" It was not. The panel came off the screen entirely
+ * while a job was in hand, and a chauffeur who is not also an admin has one
+ * screen and no tab bar, so there was nowhere else to go.
+ */
+describe("my paperwork is always reachable", () => {
+  const screen = read("src/pages/Driver.tsx");
+
+  it("is on the screen whether or not a job is in hand", () => {
+    expect(screen).toContain("<DriverPaperwork send={callDriver} quiet={onTheJob} />");
+    expect(screen).not.toContain("{!onTheJob && <DriverPaperwork");
+  });
+
+  it("but says nothing it does not have to while he is working", () => {
+    expect(panel).toContain("{!open && !done && !quiet && (");
+  });
+
+  it("and the way in stays, quiet or not", () => {
+    // The heading and the button sit outside every quiet test
+    expect(panel).toContain("My paperwork");
+    expect(panel).toContain("Send one in");
+    expect(panel).not.toContain("!quiet && (\n          <button");
+  });
+});

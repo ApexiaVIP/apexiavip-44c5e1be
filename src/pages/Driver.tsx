@@ -1926,10 +1926,11 @@ const Driver = () => {
             </>
           )}
 
-          {/* Their own paperwork, which the office holds and acts on. Put away
-              while a job is running: nothing on this screen should compete
-              with the job in front of them. */}
-          {!onTheJob && <DriverPaperwork send={callDriver} />}
+          {/* Their own paperwork, which the office holds and acts on. Quiet
+              while a job is running, never gone: nothing here should compete
+              with the job in front of them, and a chauffeur who is not also
+              an admin has no other screen to find this on. */}
+          <DriverPaperwork send={callDriver} quiet={onTheJob} />
 
           {/*
             Which build this is.
