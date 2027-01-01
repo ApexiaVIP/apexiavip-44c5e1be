@@ -19,6 +19,8 @@ const job: Job = {
   children: null,
   passengers: null,
   bags: null,
+  child_seats: 0,
+  booster_seats: 0,
   corporate: null,
   driver_status: null,
   driver_status_at: null,
