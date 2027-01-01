@@ -120,6 +120,13 @@
       "when": 1797931194456,
       "tag": "0016_desk_allocation",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798843785985,
+      "tag": "0017_child_seats",
+      "breakpoints": true
     }
   ]
 }
