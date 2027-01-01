@@ -44,7 +44,7 @@ import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/l
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { STANDING_BY_EVERY_MS, byDay, isFinished, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
+import { STANDING_BY_EVERY_MS, byDay, isFinished, seatsNeeded, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -87,6 +87,9 @@ interface Job {
   as_directed_hours: number | null;
   notes: string | null;
   children: { age: number }[] | null;
+  /** Seats the office has asked for, which the chauffeur fits before setting off. */
+  child_seats: number | null;
+  booster_seats: number | null;
   passengers: number | null;
   /** Hold luggage. Only member bookings carry a real count: the desk form
       does not ask, so a corporate journey always stores zero. */
@@ -1339,13 +1342,18 @@ const Driver = () => {
           </button>
         )}
 
-        {(job.notes || (job.children?.length ?? 0) > 0) && (
+        {(job.notes || (job.children?.length ?? 0) > 0 || seatsNeeded(job)) && (
           <div className="border border-champagne-muted bg-champagne/5 px-3 py-2 text-xs text-smoke space-y-1">
             {(job.children?.length ?? 0) > 0 && (
               <p className="text-champagne">
                 {job.children!.length} child{job.children!.length > 1 ? "ren" : ""} aboard, ages{" "}
                 {job.children!.map((c) => c.age).join(", ")}
               </p>
+            )}
+            {/* Said separately from the children, and first, because this one
+                is a job to do rather than something to expect. */}
+            {seatsNeeded(job) && (
+              <p className="text-champagne">Fit {seatsNeeded(job)} before you set off</p>
             )}
             {job.notes && <p className="whitespace-pre-wrap">{job.notes}</p>}
           </div>

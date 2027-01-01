@@ -30,6 +30,30 @@ export const isFinished = (status: string | null | undefined) =>
   status === FINISHED || status === NO_SHOW;
 
 /**
+ * The seats the chauffeur has to fit, in one phrase, or nothing at all.
+ *
+ * Asked for by the office on New Year's Day, who until then had been typing
+ * "2 baby seats" into the note. A note is read by whoever happens to read it;
+ * a seat has to be fitted before the car leaves, which makes it the one thing
+ * on a job that is work rather than information.
+ *
+ * Empty when there are none, so the card says nothing rather than saying no,
+ * which is what a chauffeur scanning his day wants: silence means the car is
+ * already right.
+ */
+export const seatsNeeded = (j: {
+  child_seats?: number | null;
+  booster_seats?: number | null;
+}): string => {
+  const child = j.child_seats ?? 0;
+  const booster = j.booster_seats ?? 0;
+  const parts: string[] = [];
+  if (child > 0) parts.push(`${child} child seat${child === 1 ? "" : "s"}`);
+  if (booster > 0) parts.push(`${booster} booster seat${booster === 1 ? "" : "s"}`);
+  return parts.join(" and ");
+};
+
+/**
  * Whether a job is on today, judged in London rather than wherever the phone
  * happens to think it is.
  *

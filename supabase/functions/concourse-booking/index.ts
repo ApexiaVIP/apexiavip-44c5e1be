@@ -65,6 +65,8 @@ interface Incoming {
   vehicle?: unknown;
   passengers?: unknown;
   bags?: unknown;
+  childSeats?: unknown;
+  boosterSeats?: unknown;
   notes?: unknown;
   journeyType?: unknown;
   asDirectedHours?: unknown;
@@ -421,6 +423,10 @@ serve(async (req) => {
       as_directed_hours: count(one.asDirectedHours),
       passengers: count(one.passengers),
       bags: count(one.bags),
+      // A seat has to be fitted before the car leaves, so it travels with the
+      // job rather than sitting in the note the desk used to type it into.
+      child_seats: count(one.childSeats),
+      booster_seats: count(one.boosterSeats),
       notes: text(one.notes, 2000) || null,
       pickup: place(one.pickup),
       dropoff: place(one.dropoff),

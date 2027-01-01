@@ -1303,7 +1303,7 @@ Deno.serve(async (req) => {
     if (!open.data) {
       const until = new Date(Date.now() + DIARY_AHEAD_DAYS * 86400 * 1000).toISOString();
       const diaryColumns =
-        "reference, name, vehicle, collection_at, pickup, dropoff, via, journey_type, as_directed_hours, notes, children, client_car, passengers, bags, corporate";
+        "reference, name, vehicle, collection_at, pickup, dropoff, via, journey_type, as_directed_hours, notes, children, child_seats, booster_seats, client_car, passengers, bags, corporate";
       const week = (whose: string) =>
         admin
           .from("bookings")
@@ -1357,7 +1357,7 @@ Deno.serve(async (req) => {
 
     const myKey = phoneKey(profile.phone as string);
     const columns =
-      "reference, name, vehicle, collection_at, travel_date, pickup, dropoff, via, stops, journey_type, as_directed_hours, notes, children, client_car, passengers, bags, status, corporate, driver_id, driver_status, driver_status_at, job_report_sent_at";
+      "reference, name, vehicle, collection_at, travel_date, pickup, dropoff, via, stops, journey_type, as_directed_hours, notes, children, child_seats, booster_seats, client_car, passengers, bags, status, corporate, driver_id, driver_status, driver_status_at, job_report_sent_at";
 
     // 1. Pick up anything Dispatch has newly put in this chauffeur's name.
     //    Once seen it is written down, so the job survives a bad answer from
