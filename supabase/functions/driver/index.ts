@@ -210,6 +210,25 @@ const reportNoShow = async (
  * the cars on jobs", it is "who have I got and where are they", and they
  * could not answer it.
  */
+/**
+ * How often the office is told, while a job is running.
+ *
+ * The phone sends a fix every six seconds so the passenger watches the car
+ * move. The office does not need six hundred rows an hour to answer "where is
+ * he": the Live screen treats a position as current for twenty minutes, so a
+ * minute is well inside what that screen already calls now.
+ */
+const TELL_OFFICE_EVERY_MS = 60_000;
+
+/**
+ * When each chauffeur was last drawn on the office map.
+ *
+ * Held here rather than in either database because it is throwaway: the worst
+ * a lost entry can do is put one extra position on a screen that wanted one
+ * anyway. Keyed on the phone number, which is what the office matches on.
+ */
+const officeToldAt = new Map<string, number>();
+
 const tellConcourseWhereabouts = async (
   phone: string,
   lat: number,
@@ -959,6 +978,28 @@ Deno.serve(async (req) => {
         .eq("driver_id", user.id)
         .not("driver_status", "in", "(clear,no_show)");
       if (etaError) console.error("Could not record the arrival estimate:", etaError);
+
+      /*
+       * And tell the office, which this leg never did.
+       *
+       * Irfan drove on New Year's Day with On board showing against the job
+       * and the office map had no car on it anywhere. Position while a job
+       * runs was written onto the booking for the passenger to watch and went
+       * no further, and the whereabouts leg that feeds the office map switches
+       * itself off the moment a job starts, on the reasoning that the better
+       * reporting had taken over. It had not: it was pointed at a different
+       * database. So a chauffeur left the Live screen at the exact moment he
+       * began driving, which is the one moment the desk needs him on it.
+       *
+       * No heading, because this leg was only ever asked for two numbers and
+       * adding a third to what the phone sends would need a release on each
+       * store before it reached anybody.
+       */
+      const tellPhone = (profile.phone as string) ?? "";
+      if (tellPhone && Date.now() - (officeToldAt.get(tellPhone) ?? 0) > TELL_OFFICE_EVERY_MS) {
+        officeToldAt.set(tellPhone, Date.now());
+        await tellConcourseWhereabouts(tellPhone, lat, lng, null);
+      }
 
       return json(200, { success: true });
     }
