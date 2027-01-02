@@ -49,6 +49,7 @@ import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
 import MonthHours from "@/components/MonthHours";
+import StandingBy from "@/components/StandingBy";
 import type { PlaceSuggestion } from "@/lib/mfa";
 import { DriverPaperwork } from "@/components/driver/DriverPaperwork";
 
@@ -823,7 +824,16 @@ const Driver = () => {
   }
 
   const shift = data?.shift as
-    | { id: string; started_at: string; up_at: string | null }
+    | {
+        id: string;
+        started_at: string;
+        up_at: string | null;
+        /* What he told the office he is doing with no job on. Faz, 2 January.
+           Optional, because the function answers without it on a build that
+           went out before the column did. */
+        doing?: string | null;
+        doing_at?: string | null;
+      }
     | null
     | undefined;
   const allJobs = (data?.jobs ?? []) as Job[];
@@ -1260,6 +1270,21 @@ const Driver = () => {
     );
   };
 
+  /**
+   * Telling the office what he is doing with no job on. Faz, 2 January.
+   *
+   * An empty note clears it, which is how finishing at the car wash is said,
+   * so the two cases are one call and the screen says which happened.
+   */
+  const sayDoing = (doing: string) => {
+    act.mutate({ action: "standby", doing });
+    toast(
+      doing
+        ? { title: "The office can see it", description: doing }
+        : { title: "Cleared", description: "They know you are free again." },
+    );
+  };
+
   const sayUp = () => {
     act.mutate({ action: "shift_up" });
     toast({
@@ -1551,6 +1576,19 @@ const Driver = () => {
                   </Button>
                 </div>
               )}
+
+          {/* Faz, 2 January: a chauffeur with nothing booked, saying what he
+              is doing, so the office stops ringing round to find out. Only
+              while there is no job in hand: the moment one starts it is not
+              true any more, and the function clears the note itself. */}
+          {onShift && !onTheJob && (
+            <StandingBy
+              doing={shift?.doing ?? null}
+              saidAt={shift?.doing_at ? ukTime(shift.doing_at) : null}
+              pending={act.isPending}
+              onSay={sayDoing}
+            />
+          )}
 
           {onShift && !onTheJob && <MonthHours />}
 

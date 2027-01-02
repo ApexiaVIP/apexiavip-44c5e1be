@@ -282,6 +282,42 @@ const tellConcourseOnDuty = async (on: boolean, phone: string, at: string) => {
   }
 };
 
+/**
+ * Tell Concourse what a chauffeur standing by is doing.
+ *
+ * Faz, 2 January: "Sometimes we have drivers on standby, and they have no
+ * jobs. Should we have something where they have a comments box or a standby,
+ * and they click and they just type in where they're going?" The office's
+ * Live screen already drew him and already called him standing by; this is
+ * the line of text that makes the pin worth reading.
+ *
+ * Awaited, swallowed and brief, like its neighbours. The chauffeur's own
+ * screen must move whatever the office's server is doing.
+ */
+const tellConcourseStandby = async (phone: string, doing: string) => {
+  const base = concourseBase();
+  if (!base || !phone) return;
+  try {
+    const reply = await fetch(`${base}/api/driver-standby`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Basic ${transferAuth(
+          concourseKey() || DISPATCH_TRANSFER_API_KEY,
+          DISPATCH_TRANSFER_REFERENCE,
+        )}`,
+      },
+      body: JSON.stringify({ phone, doing }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!reply.ok) {
+      console.error("Concourse would not take the standby note", reply.status, await reply.text());
+    }
+  } catch (e) {
+    console.error("Could not reach Concourse with the standby note", e);
+  }
+};
+
 const tellConcourse = async (reference: string, kind: string, phone: string) => {
   const base = concourseBase();
   if (!base || !phone) return;
@@ -440,6 +476,16 @@ const RECHECK_MARGIN_MS = 5_000;
  */
 const MAX_ASKED = 60;
 
+/**
+ * The longest a standby note can be.
+ *
+ * Faz's examples on 2 January were "a car wash", "picking things up", "going
+ * to cash and carries": three or four words each. The cap is here because the
+ * note is read off a map pin and a card on the office's desk, not to ration
+ * what anybody has to say. Concourse holds the same figure.
+ */
+const STANDBY_NOTE_MAX = 80;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -582,6 +628,22 @@ Deno.serve(async (req) => {
         .is("ended_at", null)
         .maybeSingle();
       if (!onDuty) return json(409, { error: "Sign on before starting a job" });
+
+      /*
+       * A man driving a passenger is not at the car wash any more.
+       *
+       * The standby note says what a chauffeur with no job is doing, and the
+       * moment he has one it stops being true. Left there, his own screen and
+       * the office's map would both read "car wash" over a car carrying a
+       * client. Swallowed, because nothing about a note may stop a job.
+       */
+      await admin
+        .from("driver_shifts")
+        .update({ doing: null, doing_at: null })
+        .eq("id", onDuty.id)
+        .then(({ error }) => {
+          if (error) console.error("could not clear the standby note", user.id, error);
+        });
 
       const lat = typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : null;
       const lng = typeof body.lng === "number" && Number.isFinite(body.lng) ? body.lng : null;
@@ -880,6 +942,55 @@ Deno.serve(async (req) => {
       }
 
       return json(200, { success: true, shift });
+    }
+
+    /**
+     * What a chauffeur with no job is doing.
+     *
+     * Faz, 2 January: "Sometimes we have drivers on standby, and they have no
+     * jobs. Should we have something where they have a comments box or a
+     * standby, and they click and they just type in where they're going? It
+     * could be a car wash, it could be picking things up, it could be going
+     * to cash and carries, it could be anything."
+     *
+     * The office's Live screen already drew a standby chauffeur on the map
+     * and already called him standing by. What it could not say is what he
+     * was standing by doing, so the desk rang round to find out.
+     *
+     * An empty note clears it, which is how finishing at the car wash is
+     * said. It needs an open shift: a note is not a timesheet, and a man
+     * signed off is not standing by, he has gone home.
+     */
+    if (action === "standby") {
+      const doing = typeof body.doing === "string"
+        // Flattened as well as cut, because this is read off a map pin and a
+        // card on the desk and a pasted paragraph would push the rest off it.
+        ? body.doing.replace(/\s+/g, " ").trim().slice(0, STANDBY_NOTE_MAX)
+        : "";
+
+      const { data: open } = await admin
+        .from("driver_shifts")
+        .select("id")
+        .eq("driver_id", user.id)
+        .is("ended_at", null)
+        .maybeSingle();
+      if (!open) return json(409, { error: "Sign on first, then say what you are doing." });
+
+      const doingAt = doing ? new Date().toISOString() : null;
+      const { error } = await admin
+        .from("driver_shifts")
+        // Cleared together. A note with no hour against it reads on the desk
+        // as something said at an unknown time, which is worse than nothing.
+        .update({ doing: doing || null, doing_at: doingAt })
+        .eq("id", open.id);
+      if (error) {
+        console.error("could not record what they are doing", user.id, error);
+        return json(500, { error: "That would not save. Try again in a moment." });
+      }
+
+      await tellConcourseStandby((profile.phone as string) ?? "", doing);
+
+      return json(200, { success: true, doing: doing || null, doing_at: doingAt });
     }
 
     // --- Where the car is, while a job is running ---
@@ -1287,12 +1398,27 @@ Deno.serve(async (req) => {
     }
 
     // --- The chauffeur's day ---
-    const open = await admin
-      .from("driver_shifts")
-      .select("id, started_at, up_at")
-      .eq("driver_id", user.id)
-      .is("ended_at", null)
-      .maybeSingle();
+    /*
+     * Asked for with the standby note and then without it, the same way the
+     * week ahead asks for the desk's jobs twice. A migration can land after
+     * this function does, and naming a column that is not there fails the
+     * whole select rather than leaving the column out. A shift with no note
+     * on it beats no shift at all, which reads to a chauffeur as being
+     * signed off and stops him working.
+     */
+    const openShift = async (): Promise<Record<string, unknown> | null> => {
+      for (const columns of ["id, started_at, up_at, doing, doing_at", "id, started_at, up_at"]) {
+        const got = await admin
+          .from("driver_shifts")
+          .select(columns)
+          .eq("driver_id", user.id)
+          .is("ended_at", null)
+          .maybeSingle();
+        if (!got.error) return (got.data ?? null) as Record<string, unknown> | null;
+      }
+      return null;
+    };
+    const open = await openShift();
 
     // Off duty there is no day to work, but there is a week to prepare for.
     // The diary is deliberately a separate key from jobs: splitJobs would make
@@ -1300,7 +1426,7 @@ Deno.serve(async (req) => {
     // press En route on Saturday's airport run on a Monday. Keeping it apart
     // means the workable-job logic cannot see it at all, so the rule that the
     // shift clock is the timesheet survives untouched.
-    if (!open.data) {
+    if (!open) {
       const until = new Date(Date.now() + DIARY_AHEAD_DAYS * 86400 * 1000).toISOString();
       const diaryColumns =
         "reference, name, vehicle, collection_at, pickup, dropoff, via, journey_type, as_directed_hours, notes, children, child_seats, booster_seats, client_car, passengers, bags, corporate";
@@ -1530,7 +1656,7 @@ Deno.serve(async (req) => {
     return json(200, {
       success: true,
       driver: { name: profile.full_name, phone: profile.phone },
-      shift: open.data ?? null,
+      shift: open,
       jobs,
       waypoints: waypoints ?? [],
     });
