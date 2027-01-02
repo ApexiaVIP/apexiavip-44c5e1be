@@ -58,11 +58,13 @@ export type Database = {
           assigned_reference: string | null
           bags: number | null
           booking_type: string
+          booster_seats: number
           business: Json | null
           called_on_1h_at: string | null
           called_on_2h_at: string | null
           chauffeur_ack: string | null
           chauffeur_ack_at: string | null
+          child_seats: number
           children: Json | null
           client_car: Json | null
           collection_at: string | null
@@ -116,11 +118,13 @@ export type Database = {
           assigned_reference?: string | null
           bags?: number | null
           booking_type?: string
+          booster_seats?: number
           business?: Json | null
           called_on_1h_at?: string | null
           called_on_2h_at?: string | null
           chauffeur_ack?: string | null
           chauffeur_ack_at?: string | null
+          child_seats?: number
           children?: Json | null
           client_car?: Json | null
           collection_at?: string | null
@@ -173,11 +177,13 @@ export type Database = {
           assigned_reference?: string | null
           bags?: number | null
           booking_type?: string
+          booster_seats?: number
           business?: Json | null
           called_on_1h_at?: string | null
           called_on_2h_at?: string | null
           chauffeur_ack?: string | null
           chauffeur_ack_at?: string | null
+          child_seats?: number
           children?: Json | null
           client_car?: Json | null
           collection_at?: string | null
