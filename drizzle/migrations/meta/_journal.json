@@ -127,6 +127,13 @@
       "when": 1798843785985,
       "tag": "0017_child_seats",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798895733092,
+      "tag": "0018_standby_note",
+      "breakpoints": true
     }
   ]
 }
