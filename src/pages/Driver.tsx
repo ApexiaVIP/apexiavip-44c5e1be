@@ -44,7 +44,7 @@ import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/l
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { STANDING_BY_EVERY_MS, byDay, hasBeenAboard, isFinished, seatsNeeded, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
+import { STANDING_BY_EVERY_MS, byDay, hasBeenAboard, isFinished, seatsNeeded, splitJobs, whereShort, withinSpan, type Span } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -1834,9 +1834,23 @@ const Driver = () => {
                           <span className="font-mono text-smoke/70 flex-none">
                             {ukWhen(j.collection_at)}
                           </span>
-                          <span className="text-foreground truncate">{j.name}</span>
-                          <span className="text-smoke ml-auto flex-none">
-                            {j.pickup?.postcode || addressLine(j.pickup)}
+                          {/*
+                            * The passenger wins this line.
+                            *
+                            * Faz, 2 January: no client name on the job ahead.
+                            * It was always being sent and drawn here, but the
+                            * slot on the right was set never to shrink and
+                            * fell back to the whole address when a job had no
+                            * postcode of its own, which is every job that came
+                            * in with the postcode written into the address.
+                            * A line1, town and postcode in that slot left the
+                            * name nothing to be drawn in, so it vanished. The
+                            * name now takes the room and the hint of where
+                            * gives way, rather than the other way round.
+                            */}
+                          <span className="text-foreground truncate min-w-0 flex-1">{j.name}</span>
+                          <span className="text-smoke flex-none truncate max-w-[38%]">
+                            {whereShort(j.pickup)}
                           </span>
                           <ChevronDown
                             className={`w-3.5 h-3.5 text-smoke flex-none transition-transform ${
@@ -1875,6 +1889,7 @@ const Driver = () => {
                                 </span>
                               </p>
                             )}
+                            <p className="text-foreground">{j.name}</p>
                             <p className="text-smoke/80">
                               {j.vehicle}
                               {j.passengers ? ` · ${j.passengers} up` : ""}

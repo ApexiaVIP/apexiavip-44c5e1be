@@ -212,3 +212,23 @@ export const hasBeenAboard = (
   reference: string,
 ): boolean =>
   waypoints.some((w) => w.booking_reference === reference && w.kind === "pob");
+
+/**
+ * The shortest thing that says where a job starts.
+ *
+ * For the one line in the week ahead, which carries the time, the passenger
+ * and a hint of where. A postcode is the hint; where a job has none, because
+ * it came in with the postcode written into the address, the town will do.
+ * The whole address never will: it is the passenger's name that the line is
+ * for, and a long address in this slot pushes the name off it.
+ */
+export const whereShort = (
+  where: { line1?: string; town?: string; postcode?: string } | null | undefined,
+): string => {
+  // Trimmed before choosing, not after: a field holding only spaces is
+  // present enough to win an `||` and then leaves the slot blank.
+  const first = [where?.postcode, where?.town, where?.line1]
+    .map((v) => (v ?? "").trim())
+    .find((v) => v !== "");
+  return first ?? "";
+};
