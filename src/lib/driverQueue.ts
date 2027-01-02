@@ -197,3 +197,18 @@ export const byDay = <T extends QueueJob>(jobs: T[], now = new Date()) => {
     a === "no-date" ? 1 : b === "no-date" ? -1 : a.localeCompare(b),
   );
 };
+
+/**
+ * Has this passenger been in the car on this job yet?
+ *
+ * The one question that decides whether the next pickup is a pickup or a
+ * return. Read from what is recorded against the job rather than from the
+ * status, because a job can be sitting in "waiting" with no pickup behind
+ * it, and a button that says "back on board" to a chauffeur who has not met
+ * the passenger is telling him he has already done something he has not.
+ */
+export const hasBeenAboard = (
+  waypoints: { booking_reference: string; kind: string }[],
+  reference: string,
+): boolean =>
+  waypoints.some((w) => w.booking_reference === reference && w.kind === "pob");

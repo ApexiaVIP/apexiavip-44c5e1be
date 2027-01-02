@@ -44,7 +44,7 @@ import { currentPlace, followPosition, justPosition, keepScreenAwake } from "@/l
 import DriveScreen from "@/components/DriveScreen";
 import Nameboard from "@/components/Nameboard";
 import { wakeVoice } from "@/lib/navVoice";
-import { STANDING_BY_EVERY_MS, byDay, isFinished, seatsNeeded, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
+import { STANDING_BY_EVERY_MS, byDay, hasBeenAboard, isFinished, seatsNeeded, splitJobs, withinSpan, type Span } from "@/lib/driverQueue";
 import { releaseLine } from "@/lib/release";
 import { canSayWhere, destinationNow, placeFrom } from "@/lib/asDirected";
 import DestinationBox from "@/components/DestinationBox";
@@ -1008,7 +1008,14 @@ const Driver = () => {
   const stepRail = (job: Job) => {
     const status = job.driver_status ?? null;
     const reached =
-      status === null ? -1 : status === "waiting" ? 2 : RAIL.findIndex((s) => s.kind === status);
+      status === null
+        ? -1
+        : status === "waiting"
+          // Waiting sits after the pickup, but only where there was one. With
+          // nobody picked up it cannot mark On board as reached; the job is
+          // still standing at the pickup.
+          ? (wasAboard(job) ? 2 : 1)
+          : RAIL.findIndex((s) => s.kind === status);
 
     return (
       <div className="flex items-stretch gap-1.5">
@@ -1027,7 +1034,9 @@ const Driver = () => {
                   done ? "text-champagne" : next ? "text-foreground" : "text-smoke/40"
                 }`}
               >
-                {status === "waiting" && i === 2 ? "Waiting" : mark.label}
+                {status === "waiting" && i === 2 && wasAboard(job)
+                  ? "Waiting"
+                  : mark.label}
               </p>
             </div>
           );
@@ -1213,7 +1222,11 @@ const Driver = () => {
     return (
       <div className="space-y-3">
         {status === "waiting"
-          ? primary("Passenger back on board", "pob", Car)
+          ? primary(
+              wasAboard(job) ? "Passenger back on board" : "Passenger on board",
+              "pob",
+              Car,
+            )
           : (
             <Button
               disabled={busy}
@@ -1271,6 +1284,19 @@ const Driver = () => {
 
   /** Where this hourly hire is heading, as last said by the passenger. */
   const named = (job: Job) => destinationNow(waypoints, job.reference);
+
+  /**
+   * Has this passenger been in the car yet?
+   *
+   * Faz, 2 January, with a photograph of the screen offering "Passenger back
+   * on board" on a job where nobody had been picked up. The label was reading
+   * the status alone: waiting meant the passenger had stepped out of a car
+   * they were already in, because waiting can only be reached from on board.
+   * His job was sitting in waiting with no pickup behind it, which should not
+   * happen and is still being chased, but the label should not be the thing
+   * that discovers it.
+   */
+  const wasAboard = (job: Job) => hasBeenAboard(waypoints, job.reference);
 
   const jobHead = (job: Job) => {
     const asDirected = job.journey_type === "hourly";

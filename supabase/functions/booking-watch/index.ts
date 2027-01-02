@@ -86,8 +86,8 @@ const ukWhen = (iso: string | null) =>
  * single call on rather than none.
  */
 const CALL_ON_STAGES = [
-  { column: "called_on_2h_at", fromMinutes: 60, toMinutes: 120 },
-  { column: "called_on_1h_at", fromMinutes: -20, toMinutes: 60 },
+  { column: "called_on_2h_at", fromMinutes: 60, toMinutes: 120, stoppedByAck: true },
+  { column: "called_on_1h_at", fromMinutes: -20, toMinutes: 60, stoppedByAck: false },
 ] as const;
 
 /**
@@ -124,16 +124,33 @@ const callChauffeursOn = async (
   let sent = 0;
   let noMobile = 0;
   for (const stage of CALL_ON_STAGES) {
-    const { data: jobs, error } = await admin
+    /*
+     * Saying you are up answers the two hour nudge, not the hour.
+     *
+     * Faz, 2 January: no text an hour before the job, where Dispatch always
+     * sent one. Pressing "up and running" stamps an answer on every job in
+     * the next twenty hours, and both nudges skipped anything answered, so
+     * one press in the morning took the reminder off the whole day's work.
+     * That was right while the only question being asked was whether he was
+     * awake. The hour text is not that question: it is the job itself, the
+     * time, the address and the passenger, which is the thing the office
+     * used to send by hand and the thing a chauffeur plans the hour around.
+     * Being awake at six does not tell you a half past seven in Wilmslow is
+     * coming. So the two hour nudge still stops once answered, and the hour
+     * one goes either way, still only once per job.
+     */
+    const base = admin
       .from("bookings")
-      .select("reference, name, collection_at, pickup, driver_id")
+      .select("reference, name, collection_at, pickup, driver_id, chauffeur_ack_at")
       .not("driver_id", "is", null)
       .not("collection_at", "is", null)
       .is(stage.column, null)
-      .is("chauffeur_ack_at", null)
       .gte("collection_at", new Date(now + stage.fromMinutes * 60 * 1000).toISOString())
       .lte("collection_at", new Date(now + stage.toMinutes * 60 * 1000).toISOString())
-      .not("status", "in", '("Cancelled","Failed","Completed")')
+      .not("status", "in", '("Cancelled","Failed","Completed")');
+    const { data: jobs, error } = await (stage.stoppedByAck
+      ? base.is("chauffeur_ack_at", null)
+      : base)
       .order("collection_at")
       .limit(MAX_WATCHED);
     if (error) {
@@ -173,7 +190,9 @@ const callChauffeursOn = async (
         `APEXIA VIP: you are on at ${ukWhen(job.collection_at as string | null)}` +
         `${where ? `, ${where}` : ""}` +
         `${job.name ? ` for ${job.name}` : ""}.` +
-        ` Open the app and tap to say you are on it.`;
+        // Asking again for an answer already given reads as not having been
+        // heard, so one that has been answered is told, not asked.
+        (job.chauffeur_ack_at ? " It is on your app." : " Open the app and tap to say you are on it.");
       if (await trySendSms(to, message)) sent += 1;
     }
   }
